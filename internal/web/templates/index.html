@@ -1,10 +1,7 @@
 {{template "head"}}
 <body>
-<header>
-  <a href="/" class="brand">Skillvault</a>
-  <a href="" class="button">⟳ Aggiorna</a>
-  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Esci</button></form>
-</header>
+{{template "header" .}}
+{{if .Msg}}<div class="toast" role="status">{{.Msg}}</div>{{end}}
 <main>
 
 <nav>
@@ -48,12 +45,17 @@
 </nav>
 
 <section class="list">
+  <div class="sort">
+    <a href="{{.URL "o" ""}}" {{if not .Filter.Recent}}class="on"{{end}}>Per nome</a>
+    <a href="{{.URL "o" "recent"}}" {{if .Filter.Recent}}class="on"{{end}}>Più recenti</a>
+  </div>
   <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Cerca nel nome e nel testo" aria-label="Cerca"
     hx-get="{{.URL "q" ""}}" hx-trigger="input changed delay:250ms, search" hx-target="#skills" hx-select="#skills" hx-swap="outerHTML">
   <ul id="skills">
     {{range .Skills}}<li><a href="{{$.URL "s" .ID}}" {{if and $.Detail (eq $.Detail.ID .ID)}}class="on"{{end}}>
-      <strong>{{.Name}}</strong> <span class="tag">v{{.ActiveNumber}}</span><br>
-      <small>{{.Group}}{{range .Categories}} · {{.}}{{end}}</small>
+      <strong>{{.Name}}</strong> <span class="tag">v{{.ActiveNumber}}</span>
+      {{with desc .Preview}}<span class="desc">{{.}}</span>{{end}}
+      <small>{{.Group}}{{range .Categories}} · {{.}}{{end}} · {{ago .Updated}}</small>
     </a></li>{{else}}<li class="empty">Nessuna skill.</li>{{end}}
   </ul>
   {{if and .Groups (not .Filter.Deleted)}}
@@ -127,7 +129,7 @@
 {{.Content}}</textarea>
     {{if not .Deleted}}<div class="row">
       <input name="note" placeholder="Nota sulla modifica (facoltativa)" aria-label="Nota" maxlength="200">
-      <button class="primary">Salva nuova versione</button>
+      <button class="primary" id="save" title="Ctrl/Cmd + S">Salva nuova versione</button>
     </div>{{end}}
   </form>
   {{end}}
@@ -189,7 +191,10 @@
   </form>
   {{end}}
 {{else}}
-  <p class="empty">{{if .Groups}}Scegli una skill dall'elenco.{{else}}Per iniziare crea un gruppo (per esempio il nome di un agente).{{end}}</p>
+  <div class="empty big">
+    {{if .Groups}}<p>Scegli una skill dall'elenco, oppure creane una nuova.</p><p><small>Premi <kbd>/</kbd> per cercare.</small></p>
+    {{else}}<p>Per iniziare crea un gruppo: di solito uno per agente.</p><p><small>Poi crei o importi le sue skill.</small></p>{{end}}
+  </div>
 {{end}}
 </article>
 </main>
@@ -199,3 +204,29 @@
 {{define "groupSelect"}}<select name="group" aria-label="Gruppo" required>
   {{range .Groups}}<option value="{{.ID}}" {{if eq $.Filter.Group .ID}}selected{{end}}>{{.Name}}</option>{{end}}
 </select>{{end}}
+
+{{define "header"}}<header>
+  <a href="/" class="brand"><img src="/static/logo.svg" alt="" width="24" height="24"> Skillvault</a>
+  <a href="" class="button">⟳ Aggiorna</a>
+  <details class="menu">
+    <summary class="button">Aspetto</summary>
+    <div class="pop">
+      <p>Tema</p>
+      <div class="seg">
+        <button type="button" data-theme-set="auto">Auto</button>
+        <button type="button" data-theme-set="light">Chiaro</button>
+        <button type="button" data-theme-set="dark">Scuro</button>
+      </div>
+      <p>Colore</p>
+      <div class="swatches">
+        <button type="button" data-accent-set="blue" style="--c:#7aa2f7" aria-label="Blu"></button>
+        <button type="button" data-accent-set="green" style="--c:#6fbf73" aria-label="Verde"></button>
+        <button type="button" data-accent-set="violet" style="--c:#b392f0" aria-label="Viola"></button>
+        <button type="button" data-accent-set="orange" style="--c:#f0a35e" aria-label="Arancio"></button>
+        <button type="button" data-accent-set="pink" style="--c:#f2778f" aria-label="Rosa"></button>
+      </div>
+    </div>
+  </details>
+  <a href="/account" class="button">{{.User}}</a>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Esci</button></form>
+</header>{{end}}

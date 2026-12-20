@@ -5,6 +5,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      SKILLVAULT_USER: ${SKILLVAULT_USER:-admin}
       SKILLVAULT_PASSWORD: ${SKILLVAULT_PASSWORD:?imposta SKILLVAULT_PASSWORD nel file .env}
       TZ: Europe/Rome
     volumes:

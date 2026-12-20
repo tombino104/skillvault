@@ -34,11 +34,41 @@ type Server struct {
 	tpl  *template.Template
 }
 
+// Options sono le impostazioni di avvio.
+type Options struct {
+	User, Password string
+	SecureCookie   bool
+	ResetAccount   bool // sostituisce l'account esistente con User e Password
+}
+
+func ago(t time.Time) string {
+	d := int(time.Since(t).Hours() / 24)
+	switch {
+	case t.IsZero():
+		return ""
+	case time.Since(t) < time.Hour:
+		return "adesso"
+	case d < 1 && time.Now().Day() == t.Day():
+		return "oggi"
+	case d <= 1:
+		return "ieri"
+	case d < 30:
+		return fmt.Sprintf("%d giorni fa", d)
+	}
+	return t.Local().Format("02/01/2006")
+}
+
 // New costruisce il gestore HTTP dell'applicazione.
-func New(st *store.Store, password string, secureCookie bool) http.Handler {
-	s := &Server{st: st, auth: newAuth(password, secureCookie)}
+func New(st *store.Store, o Options) (http.Handler, error) {
+	a, err := newAuth(st, o.User, o.Password, o.SecureCookie, o.ResetAccount)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{st: st, auth: a}
 	s.tpl = template.Must(template.New("").Funcs(template.FuncMap{
 		"date": func(t time.Time) string { return t.Local().Format("02/01/2006 15:04") },
+		"ago":  ago,
+		"desc": skill.Description,
 	}).ParseFS(assets, "templates/*.html"))
 
 	mux := http.NewServeMux()
@@ -49,29 +79,43 @@ func New(st *store.Store, password string, secureCookie bool) http.Handler {
 	mux.HandleFunc("POST /login", s.login)
 
 	mux.Handle("GET /{$}", s.private(s.index))
+	mux.Handle("GET /account", s.private(s.accountPage))
 	mux.Handle("GET /skills/{id}/export", s.private(s.export))
-	for pattern, h := range map[string]action{
-		"POST /logout":                  s.logout,
-		"POST /groups":                  s.createGroup,
-		"POST /groups/{id}/rename":      s.renameGroup,
-		"POST /groups/{id}/delete":      s.deleteGroup,
-		"POST /categories":              s.createCategory,
-		"POST /categories/{id}/delete":  s.deleteCategory,
-		"POST /skills":                  s.createSkill,
-		"POST /import":                  s.importSkill,
-		"POST /skills/{id}/save":        s.save,
-		"POST /skills/{id}/activate":    s.activate,
-		"POST /skills/{id}/copy":        s.copy,
-		"POST /skills/{id}/categories":  s.setCategories,
-		"POST /skills/{id}/delete":      s.delete,
-		"POST /skills/{id}/restore":     s.restore,
-		"POST /skills/{id}/delete-file": s.deleteFile,
+	for pattern, h := range map[string]struct {
+		do  action
+		msg string // chiave del messaggio mostrato dopo l'azione
+	}{
+		"POST /logout":                  {s.logout, ""},
+		"POST /account":                 {s.changeAccount, "account"},
+		"POST /groups":                  {s.createGroup, "group"},
+		"POST /groups/{id}/rename":      {s.renameGroup, "renamed"},
+		"POST /groups/{id}/delete":      {s.deleteGroup, "group-deleted"},
+		"POST /categories":              {s.createCategory, "category"},
+		"POST /categories/{id}/delete":  {s.deleteCategory, "category-deleted"},
+		"POST /skills":                  {s.createSkill, "created"},
+		"POST /import":                  {s.importSkill, "imported"},
+		"POST /skills/{id}/save":        {s.save, "saved"},
+		"POST /skills/{id}/activate":    {s.activate, "activated"},
+		"POST /skills/{id}/copy":        {s.copy, "copied"},
+		"POST /skills/{id}/categories":  {s.setCategories, "categories"},
+		"POST /skills/{id}/delete":      {s.delete, "trashed"},
+		"POST /skills/{id}/restore":     {s.restore, "restored"},
+		"POST /skills/{id}/delete-file": {s.deleteFile, "file-deleted"},
 	} {
-		mux.Handle(pattern, s.private(s.post(h)))
+		mux.Handle(pattern, s.private(s.post(h.do, h.msg)))
 	}
 
 	// Blocca le richieste di scrittura provenienti da altri siti.
-	return headers(http.NewCrossOriginProtection().Handler(mux))
+	return headers(http.NewCrossOriginProtection().Handler(mux)), nil
+}
+
+var messages = map[string]string{
+	"account": "Account aggiornato.", "group": "Gruppo creato.", "renamed": "Gruppo rinominato.",
+	"group-deleted": "Gruppo eliminato.", "category": "Categoria creata.", "category-deleted": "Categoria eliminata.",
+	"created": "Skill creata.", "imported": "Importazione riuscita.", "saved": "Nuova versione salvata.",
+	"activated": "Versione resa attiva.", "copied": "Skill copiata: ora è indipendente dall'originale.",
+	"categories": "Categorie salvate.", "trashed": "Spostata nel cestino.", "restored": "Skill ripristinata.",
+	"file-deleted": "File tolto in una nuova versione.",
 }
 
 func headers(next http.Handler) http.Handler {
@@ -109,7 +153,7 @@ type userError struct{ error }
 
 func bad(format string, args ...any) error { return userError{fmt.Errorf(format, args...)} }
 
-func (s *Server) post(a action) handler {
+func (s *Server) post(a action, msg string) handler {
 	return func(w http.ResponseWriter, r *http.Request, ses session) {
 		if err := r.ParseMultipartForm(maxBody); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 			s.fail(w, bad("richiesta non valida o troppo grande"))
@@ -123,6 +167,13 @@ func (s *Server) post(a action) handler {
 		if err != nil {
 			s.fail(w, err)
 			return
+		}
+		if msg != "" {
+			sep := "?"
+			if strings.Contains(to, "?") {
+				sep = "&"
+			}
+			to += sep + "ok=" + msg
 		}
 		http.Redirect(w, r, to, http.StatusSeeOther)
 	}
@@ -161,15 +212,36 @@ func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	ok, locked := s.auth.login(w, r, r.PostFormValue("password"))
+	ok, locked := s.auth.login(w, r, r.PostFormValue("user"), r.PostFormValue("password"))
 	switch {
 	case locked:
 		s.render(w, http.StatusTooManyRequests, "login.html", "Troppi tentativi: riprova tra qualche minuto.")
 	case !ok:
-		s.render(w, http.StatusUnauthorized, "login.html", "Password errata.")
+		s.render(w, http.StatusUnauthorized, "login.html", "Nome utente o password errati.")
 	default:
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
+}
+
+func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session) {
+	s.render(w, http.StatusOK, "account.html", struct {
+		CSRF, User, Msg string
+	}{ses.csrf, s.auth.name(), messages[r.URL.Query().Get("ok")]})
+}
+
+func (s *Server) changeAccount(w http.ResponseWriter, r *http.Request) (string, error) {
+	name, err := cleanName(r.PostFormValue("name"))
+	if err != nil {
+		return "", err
+	}
+	pass := r.PostFormValue("new")
+	if pass != r.PostFormValue("confirm") {
+		return "", bad("le due password nuove non coincidono")
+	}
+	if err := s.auth.change(r, r.PostFormValue("current"), name, pass); err != nil {
+		return "", userError{err}
+	}
+	return "/account", nil
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -181,6 +253,8 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) (string, error) 
 
 type page struct {
 	CSRF       string
+	User       string
+	Msg        string
 	Filter     store.Filter
 	Groups     []store.Group
 	Categories []store.Category
@@ -227,6 +301,9 @@ func (p page) URL(kv ...any) string {
 	if p.Filter.Deleted {
 		q.Set("trash", "1")
 	}
+	if p.Filter.Recent {
+		q.Set("o", "recent")
+	}
 	for i := 0; i+1 < len(kv); i += 2 {
 		k, v := fmt.Sprint(kv[i]), fmt.Sprint(kv[i+1])
 		if v == "" || v == "0" {
@@ -250,8 +327,8 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 	q := r.URL.Query()
 	p := page{CSRF: ses.csrf, Filter: store.Filter{
 		Group: num(q.Get("g")), Category: num(q.Get("c")),
-		Query: strings.TrimSpace(q.Get("q")), Deleted: q.Get("trash") == "1",
-	}}
+		Query: strings.TrimSpace(q.Get("q")), Deleted: q.Get("trash") == "1", Recent: q.Get("o") == "recent",
+	}, User: s.auth.name(), Msg: messages[q.Get("ok")]}
 	var err error
 	if p.Groups, err = s.st.Groups(); err != nil {
 		s.fail(w, err)

@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS skill_categories(
   skill_id INTEGER NOT NULL REFERENCES skills(id),
   category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   PRIMARY KEY(skill_id, category_id));
+CREATE TABLE IF NOT EXISTS account(
+  id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, salt BLOB NOT NULL, hash BLOB NOT NULL);
 -- Le versioni non si riscrivono mai.
 CREATE TRIGGER IF NOT EXISTS versions_immutable BEFORE UPDATE ON versions
   BEGIN SELECT RAISE(ABORT, 'le versioni sono immutabili'); END;
@@ -66,6 +68,14 @@ type Skill struct {
 	ActiveNumber          int
 	Categories            []string
 	Deleted               bool
+	Preview               string // inizio di SKILL.md della versione attiva
+	Updated               time.Time
+}
+
+// Account è l'unico utente dell'applicazione.
+type Account struct {
+	Name       string
+	Salt, Hash []byte
 }
 
 type Version struct {
@@ -81,6 +91,7 @@ type Filter struct {
 	Category int64
 	Query    string
 	Deleted  bool
+	Recent   bool // dalla più recente invece che per nome
 }
 
 // Files mappa il percorso relativo di ogni file di una skill al suo contenuto.
@@ -226,15 +237,18 @@ func (s *Store) SetCategories(skillID int64, ids []int64) error {
 
 const skillSelect = `SELECT k.id, k.group_id, k.name, g.name, k.active_version_id, v.number, k.deleted_at IS NOT NULL,
 	COALESCE((SELECT group_concat(c.name, char(10)) FROM skill_categories sc
-		JOIN categories c ON c.id=sc.category_id WHERE sc.skill_id=k.id), '')
+		JOIN categories c ON c.id=sc.category_id WHERE sc.skill_id=k.id), ''),
+	COALESCE((SELECT substr(CAST(content AS TEXT), 1, 1500) FROM files WHERE version_id=k.active_version_id AND path='SKILL.md'), ''),
+	(SELECT MAX(created_at) FROM versions WHERE skill_id=k.id)
 	FROM skills k JOIN groups g ON g.id=k.group_id JOIN versions v ON v.id=k.active_version_id `
 
 type scanner interface{ Scan(...any) error }
 
 func scanSkill(r scanner) (Skill, error) {
 	var k Skill
-	var cats string
-	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &cats)
+	var cats, upd string
+	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &cats, &k.Preview, &upd)
+	k.Updated, _ = time.Parse(time.RFC3339, upd)
 	if cats != "" {
 		k.Categories = strings.Split(cats, "\n")
 		slices.Sort(k.Categories)
@@ -259,7 +273,11 @@ func (s *Store) Skills(f Filter) ([]Skill, error) {
 			WHERE version_id=k.active_version_id AND instr(lower(CAST(content AS TEXT)), lower(?))>0))`
 		args = append(args, f.Query, f.Query)
 	}
-	rows, err := s.db.Query(q+` ORDER BY k.name, g.name`, args...)
+	order := ` ORDER BY k.name, g.name`
+	if f.Recent {
+		order = ` ORDER BY (SELECT MAX(created_at) FROM versions WHERE skill_id=k.id) DESC, k.name`
+	}
+	rows, err := s.db.Query(q+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -404,4 +422,23 @@ func (s *Store) Delete(id int64) error {
 
 func (s *Store) Restore(id int64) error {
 	return affected(s.db.Exec(`UPDATE skills SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL`, id))
+}
+
+// --- account ---
+
+// Account restituisce l'utente; il secondo valore dice se esiste.
+func (s *Store) Account() (Account, bool, error) {
+	var a Account
+	err := s.db.QueryRow(`SELECT name, salt, hash FROM account WHERE id=1`).Scan(&a.Name, &a.Salt, &a.Hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, false, nil
+	}
+	return a, err == nil, err
+}
+
+func (s *Store) SetAccount(a Account) error {
+	_, err := s.db.Exec(`INSERT INTO account(id, name, salt, hash) VALUES(1,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET name=excluded.name, salt=excluded.salt, hash=excluded.hash`,
+		a.Name, a.Salt, a.Hash)
+	return err
 }

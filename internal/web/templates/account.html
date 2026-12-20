@@ -1,0 +1,22 @@
+{{template "head"}}
+<body>
+{{template "header" .}}
+{{if .Msg}}<div class="toast" role="status">{{.Msg}}</div>{{end}}
+<div class="narrow">
+  <p><a href="/">← Torna alle skill</a></p>
+  <h1>Account</h1>
+  <p class="empty">Cambia il nome utente, la password o entrambi. Serve sempre la password attuale. Dopo il cambio le altre sessioni aperte vengono chiuse.</p>
+  <form method="post" action="/account" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Nome utente <input name="name" value="{{.User}}" required maxlength="80" autocomplete="username"></label>
+    <label>Password attuale <input type="password" name="current" required autocomplete="current-password"></label>
+    <label>Nuova password <small>(lascia vuoto per non cambiarla; almeno 8 caratteri)</small>
+      <input type="password" name="new" minlength="8" autocomplete="new-password"></label>
+    <label>Ripeti la nuova password <input type="password" name="confirm" autocomplete="new-password"></label>
+    <button class="primary">Salva</button>
+  </form>
+  <h2>Se dimentichi la password</h2>
+  <p class="empty">Riavvia l'app con <code>SKILLVAULT_RESET_ACCOUNT=1</code> insieme a <code>SKILLVAULT_USER</code> e <code>SKILLVAULT_PASSWORD</code>; poi togli la prima variabile. Le skill non si toccano.</p>
+</div>
+</body>
+</html>

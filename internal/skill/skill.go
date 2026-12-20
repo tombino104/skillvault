@@ -56,17 +56,34 @@ func Validate(files store.Files) error {
 }
 
 // Name legge il campo "name" dal frontmatter di SKILL.md.
-func Name(md []byte) string {
+func Name(md []byte) string { return field(md, "name") }
+
+// Description legge il campo "description" dal frontmatter, anche su più righe.
+func Description(md string) string { return field([]byte(md), "description") }
+
+func field(md []byte, key string) string {
 	lines := strings.Split(strings.ReplaceAll(string(md), "\r\n", "\n"), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
 		return ""
 	}
-	for _, l := range lines[1:] {
+	for i, l := range lines[1:] {
 		if strings.TrimSpace(l) == "---" {
 			break
 		}
-		if v, ok := strings.CutPrefix(l, "name:"); ok {
-			return strings.Trim(strings.TrimSpace(v), `"'`)
+		if v, ok := strings.CutPrefix(l, key+":"); ok {
+			v = strings.Trim(strings.TrimSpace(v), `"'`)
+			if v == ">" || v == ">-" || v == "|" || v == "|-" {
+				// Blocco su più righe: si prendono quelle rientrate che seguono.
+				var parts []string
+				for _, n := range lines[i+2:] {
+					if !strings.HasPrefix(n, " ") && !strings.HasPrefix(n, "\t") {
+						break
+					}
+					parts = append(parts, strings.TrimSpace(n))
+				}
+				return strings.Join(parts, " ")
+			}
+			return v
 		}
 	}
 	return ""

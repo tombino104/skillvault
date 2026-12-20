@@ -42,10 +42,6 @@ func main() {
 		return
 	}
 
-	password := os.Getenv("SKILLVAULT_PASSWORD")
-	if len(password) < 8 {
-		log.Fatal("imposta SKILLVAULT_PASSWORD (almeno 8 caratteri)")
-	}
 	dir := env("SKILLVAULT_DATA", "/data")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		log.Fatal(err)
@@ -56,9 +52,20 @@ func main() {
 	}
 	defer st.Close()
 
+	// L'account vive nel database. Le variabili servono solo al primo avvio
+	// (o con SKILLVAULT_RESET_ACCOUNT=1, se hai dimenticato la password).
+	handler, err := web.New(st, web.Options{
+		User:         env("SKILLVAULT_USER", "admin"),
+		Password:     os.Getenv("SKILLVAULT_PASSWORD"),
+		SecureCookie: os.Getenv("SKILLVAULT_SECURE_COOKIE") == "1",
+		ResetAccount: os.Getenv("SKILLVAULT_RESET_ACCOUNT") == "1",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           web.New(st, password, os.Getenv("SKILLVAULT_SECURE_COOKIE") == "1"),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

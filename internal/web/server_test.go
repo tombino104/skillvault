@@ -24,11 +24,15 @@ func setup(t *testing.T) (*store.Store, *httptest.Server, *http.Client, string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(st, "password-di-prova", false))
+	h, err := New(st, Options{User: "admin", Password: "password-di-prova"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
 	t.Cleanup(func() { srv.Close(); st.Close() })
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
-	res, err := c.PostForm(srv.URL+"/login", url.Values{"password": {"password-di-prova"}})
+	res, err := c.PostForm(srv.URL+"/login", url.Values{"user": {"admin"}, "password": {"password-di-prova"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,9 +173,9 @@ func TestSecurity(t *testing.T) {
 		t.Fatal("pagina senza login:", res.StatusCode)
 	}
 	for i := 0; i < maxFails; i++ {
-		post(t, anon, srv.URL+"/login", url.Values{"password": {"sbagliata"}})
+		post(t, anon, srv.URL+"/login", url.Values{"user": {"admin"}, "password": {"sbagliata"}})
 	}
-	if code, _ := post(t, anon, srv.URL+"/login", url.Values{"password": {"password-di-prova"}}); code != 429 {
+	if code, _ := post(t, anon, srv.URL+"/login", url.Values{"user": {"admin"}, "password": {"password-di-prova"}}); code != 429 {
 		t.Fatal("blocco tentativi:", code)
 	}
 }
@@ -190,3 +194,62 @@ func TestUnzipRejectsTraversal(t *testing.T) {
 }
 
 func itoa(n int64) string { return strings.TrimPrefix(skillURL(n), "/?s=") }
+
+func TestAccount(t *testing.T) {
+	st, srv, c, csrf := setup(t)
+	form := func(kv ...string) url.Values {
+		out := url.Values{"csrf": {csrf}}
+		for i := 0; i < len(kv); i += 2 {
+			out.Set(kv[i], kv[i+1])
+		}
+		return out
+	}
+	acct := srv.URL + "/account"
+	if code, _ := post(t, c, acct, form("name", "lorenzo", "current", "sbagliata")); code != 400 {
+		t.Fatal("password attuale errata accettata:", code)
+	}
+	if code, _ := post(t, c, acct, form("name", "lorenzo", "current", "password-di-prova", "new", "corta", "confirm", "corta")); code != 400 {
+		t.Fatal("password corta accettata:", code)
+	}
+	if code, _ := post(t, c, acct, form("name", "lorenzo", "current", "password-di-prova", "new", "nuova-password", "confirm", "diversa")); code != 400 {
+		t.Fatal("conferma diversa accettata:", code)
+	}
+	if code, _ := post(t, c, acct, form("name", "lorenzo", "current", "password-di-prova", "new", "nuova-password", "confirm", "nuova-password")); code != 200 {
+		t.Fatal("cambio non riuscito:", code)
+	}
+	// La sessione che ha fatto il cambio resta aperta.
+	if res, _ := c.Get(srv.URL + "/"); res.StatusCode != 200 {
+		t.Fatal("sessione chiusa dopo il cambio:", res.StatusCode)
+	}
+	fresh := func(user, pass string) int {
+		jar, _ := cookiejar.New(nil)
+		code, _ := post(t, &http.Client{Jar: jar}, srv.URL+"/login", url.Values{"user": {user}, "password": {pass}})
+		return code
+	}
+	if fresh("admin", "nuova-password") != 401 || fresh("lorenzo", "password-di-prova") != 401 {
+		t.Fatal("vecchie credenziali ancora valide")
+	}
+	if fresh("lorenzo", "nuova-password") != 200 {
+		t.Fatal("nuove credenziali non valide")
+	}
+	// Solo il nome: la password resta.
+	if code, _ := post(t, c, acct, form("name", "capo", "current", "nuova-password")); code != 200 {
+		t.Fatal("cambio del solo nome:", code)
+	}
+	if fresh("capo", "nuova-password") != 200 {
+		t.Fatal("nome non cambiato")
+	}
+	// Al riavvio l'account resta quello nel database; con reset torna quello delle variabili.
+	if h, err := New(st, Options{User: "admin", Password: "altra-password-1"}); err != nil || h == nil {
+		t.Fatal(err)
+	}
+	if acc, _, _ := st.Account(); acc.Name != "capo" {
+		t.Fatal("account sovrascritto senza reset:", acc.Name)
+	}
+	if _, err := New(st, Options{User: "admin", Password: "altra-password-1", ResetAccount: true}); err != nil {
+		t.Fatal(err)
+	}
+	if acc, _, _ := st.Account(); acc.Name != "admin" {
+		t.Fatal("reset non applicato:", acc.Name)
+	}
+}

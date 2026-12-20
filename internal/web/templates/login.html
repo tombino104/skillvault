@@ -3,7 +3,8 @@
 <form method="post" action="/login" class="box">
   <h1>Skillvault</h1>
   {{if .}}<p class="error">{{.}}</p>{{end}}
-  <input type="password" name="password" placeholder="Password" aria-label="Password" required autofocus autocomplete="current-password">
+  <input name="user" placeholder="Nome utente" aria-label="Nome utente" required autofocus autocomplete="username">
+  <input type="password" name="password" placeholder="Password" aria-label="Password" required autocomplete="current-password">
   <button class="primary">Entra</button>
 </form>
 </body>
