@@ -1,0 +1,192 @@
+package web
+
+import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/tombino104/skillvault/internal/skill"
+	"github.com/tombino104/skillvault/internal/store"
+)
+
+func setup(t *testing.T) (*store.Store, *httptest.Server, *http.Client, string) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(st, "password-di-prova", false))
+	t.Cleanup(func() { srv.Close(); st.Close() })
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	res, err := c.PostForm(srv.URL+"/login", url.Values{"password": {"password-di-prova"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindSubmatch(body)
+	if m == nil {
+		t.Fatalf("login fallito: %s", body)
+	}
+	return st, srv, c, string(m[1])
+}
+
+func post(t *testing.T, c *http.Client, u string, v url.Values) (int, string) {
+	t.Helper()
+	res, err := c.PostForm(u, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+func TestFlow(t *testing.T) {
+	st, srv, c, csrf := setup(t)
+	v := func(kv ...string) url.Values {
+		out := url.Values{"csrf": {csrf}}
+		for i := 0; i < len(kv); i += 2 {
+			out.Add(kv[i], kv[i+1])
+		}
+		return out
+	}
+	for _, g := range []string{"uno", "due"} {
+		if code, b := post(t, c, srv.URL+"/groups", v("name", g)); code != 200 {
+			t.Fatal(code, b)
+		}
+	}
+	groups, _ := st.Groups() // due, uno
+	two, one := groups[0].ID, groups[1].ID
+	if code, b := post(t, c, srv.URL+"/skills", v("name", "demo", "group", itoa(one))); code != 200 {
+		t.Fatal(code, b)
+	}
+	list, _ := st.Skills(store.Filter{})
+	k := list[0]
+	base := srv.URL + "/skills/" + itoa(k.ID)
+
+	// Modificare crea v2 e lascia v1 intatta.
+	code, b := post(t, c, base+"/save", v("base", itoa(k.ActiveID), "path", "SKILL.md", "content", "\nnuovo <script>x</script>\r\n"))
+	if code != 200 || strings.Contains(b, "<script>x") {
+		t.Fatal("save/escape", code)
+	}
+	versions, _ := st.Versions(k.ID)
+	if len(versions) != 2 {
+		t.Fatal("attese 2 versioni, sono", len(versions))
+	}
+	old, _ := st.Files(k.ID, versions[1].ID)
+	cur, _ := st.Files(k.ID, versions[0].ID)
+	if !strings.Contains(string(old["SKILL.md"]), "name: demo") || string(cur["SKILL.md"]) != "\nnuovo <script>x</script>\n" {
+		t.Fatalf("contenuti errati: %q %q", old["SKILL.md"], cur["SKILL.md"])
+	}
+	if code, _ := post(t, c, base+"/save", v("base", itoa(versions[0].ID), "path", "SKILL.md", "content", string(cur["SKILL.md"]))); code != 409 {
+		t.Fatal("salvataggio senza modifiche:", code)
+	}
+	if code, _ := post(t, c, base+"/save", v("base", itoa(versions[0].ID), "path", "../x", "content", "a")); code != 400 {
+		t.Fatal("percorso pericoloso accettato:", code)
+	}
+	if code, _ := post(t, c, base+"/activate", v("version", itoa(versions[1].ID))); code != 200 {
+		t.Fatal("activate", code)
+	}
+	if code, _ := post(t, c, base+"/copy", v("group", itoa(two))); code != 200 {
+		t.Fatal("copy", code)
+	}
+	if code, _ := post(t, c, base+"/copy", v("group", itoa(two))); code != 409 {
+		t.Fatal("doppia copia:", code)
+	}
+	if code, b := post(t, c, srv.URL+"/categories", v("name", "lavoro")); code != 200 {
+		t.Fatal(code, b)
+	}
+	cats, _ := st.Categories()
+	if code, _ := post(t, c, base+"/categories", v("category", itoa(cats[0].ID))); code != 200 {
+		t.Fatal("categorie", code)
+	}
+
+	for _, u := range []string{"/?q=DEMO", "/?c=" + itoa(cats[0].ID),
+		"/?s=" + itoa(k.ID) + "&diff=" + itoa(versions[0].ID)} {
+		res, err := c.Get(srv.URL + u)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatal(u, err, res.StatusCode)
+		}
+		if b, _ := io.ReadAll(res.Body); !strings.Contains(string(b), "<strong>demo</strong>") || !strings.Contains(string(b), "</html>") {
+			t.Fatal("pagina incompleta", u)
+		}
+	}
+
+	res, _ := c.Get(base + "/export")
+	data, _ := io.ReadAll(res.Body)
+	files, err := skill.Unzip(data)
+	if err != nil || !bytes.Equal(files["SKILL.md"], old["SKILL.md"]) {
+		t.Fatal("export/import", err)
+	}
+
+	// Importare un .md su una skill esistente aggiunge una versione.
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	mw.WriteField("csrf", csrf)
+	mw.WriteField("group", itoa(one))
+	f, _ := mw.CreateFormFile("file", "x.md")
+	io.WriteString(f, "---\nname: demo\n---\nimportata\n")
+	mw.Close()
+	res, _ = c.Post(srv.URL+"/import", mw.FormDataContentType(), &buf)
+	if versions, _ = st.Versions(k.ID); res.StatusCode != 200 || len(versions) != 3 {
+		t.Fatal("import", res.StatusCode, len(versions))
+	}
+
+	post(t, c, base+"/delete", v())
+	if l, _ := st.Skills(store.Filter{Group: one}); len(l) != 0 {
+		t.Fatal("non cancellata")
+	}
+	if code, _ := post(t, c, srv.URL+"/groups/"+itoa(one)+"/delete", v()); code != 409 {
+		t.Fatal("gruppo con skill nel cestino:", code)
+	}
+	if code, _ := post(t, c, base+"/restore", v()); code != 200 {
+		t.Fatal("restore", code)
+	}
+}
+
+func TestSecurity(t *testing.T) {
+	_, srv, c, csrf := setup(t)
+	if code, _ := post(t, c, srv.URL+"/groups", url.Values{"name": {"x"}}); code != 403 {
+		t.Fatal("senza CSRF:", code)
+	}
+	req, _ := http.NewRequest("POST", srv.URL+"/groups", strings.NewReader("csrf="+csrf+"&name=x"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	if res, _ := c.Do(req); res.StatusCode != 403 {
+		t.Fatal("cross-site:", res.StatusCode)
+	}
+	anon := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if res, _ := anon.Get(srv.URL + "/"); res.StatusCode != http.StatusSeeOther {
+		t.Fatal("pagina senza login:", res.StatusCode)
+	}
+	for i := 0; i < maxFails; i++ {
+		post(t, anon, srv.URL+"/login", url.Values{"password": {"sbagliata"}})
+	}
+	if code, _ := post(t, anon, srv.URL+"/login", url.Values{"password": {"password-di-prova"}}); code != 429 {
+		t.Fatal("blocco tentativi:", code)
+	}
+}
+
+func TestUnzipRejectsTraversal(t *testing.T) {
+	for _, name := range []string{"../SKILL.md", "/SKILL.md", "a/../../b"} {
+		var b bytes.Buffer
+		w := zip.NewWriter(&b)
+		f, _ := w.Create(name)
+		f.Write([]byte("x"))
+		w.Close()
+		if _, err := skill.Unzip(b.Bytes()); err == nil {
+			t.Error("accettato", name)
+		}
+	}
+}
+
+func itoa(n int64) string { return strings.TrimPrefix(skillURL(n), "/?s=") }
