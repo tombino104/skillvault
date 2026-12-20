@@ -1,6 +1,22 @@
-# Skillvault
+<p align="center">
+  <img src="docs/img/logo.svg" width="112" alt="Logo di Skillvault">
+</p>
 
-Magazzino versionato per le skill degli agenti Hermes. Ogni modifica crea una nuova versione; le vecchie restano.
+<h1 align="center">Skillvault</h1>
+
+<p align="center">
+  Il magazzino versionato delle skill dei tuoi agenti Hermes.<br>
+  Ogni modifica crea una nuova versione; le vecchie restano.
+</p>
+
+<p align="center">
+  <a href="https://github.com/tombino104/skillvault/releases"><img src="https://img.shields.io/github/v/release/tombino104/skillvault" alt="Ultima versione"></a>
+  <a href="https://github.com/tombino104/skillvault/actions/workflows/image.yml"><img src="https://github.com/tombino104/skillvault/actions/workflows/image.yml/badge.svg" alt="Stato della build"></a>
+</p>
+
+![Elenco delle skill ed editor con la cronologia delle versioni](docs/img/editor.jpg)
+
+## Cosa fa
 
 - Un gruppo per agente, ognuno con le proprie skill; copia da un gruppo all'altro.
 - Versioni: confronto, riattivazione, esportazione zip. Importazione di `SKILL.md` o zip.
@@ -8,6 +24,14 @@ Magazzino versionato per le skill degli agenti Hermes. Ogni modifica crea una nu
 - Un solo binario, SQLite, nessuna chiamata verso l'esterno.
 
 Il collegamento diretto a Hermes non c'è ancora: per ora le skill si importano ed esportano. Vedi [docs/specifiche.md](docs/specifiche.md).
+
+## Confronto tra versioni
+
+![Differenze riga per riga tra due versioni](docs/img/confronto.jpg)
+
+## Installazione su umbrelOS
+
+Nell'App Store apri **Community App Stores**, aggiungi `https://github.com/tombino104/tombino104-store` e installa **Skillvault**. La password è quella che Umbrel mostra per l'app.
 
 ## Avvio con Docker
 
