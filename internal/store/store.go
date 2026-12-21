@@ -70,6 +70,7 @@ type Skill struct {
 	Deleted               bool
 	Preview               string // inizio di SKILL.md della versione attiva
 	Updated               time.Time
+	Also                  string // altri gruppi con una skill dello stesso nome
 }
 
 // Account è l'unico utente dell'applicazione.
@@ -239,7 +240,9 @@ const skillSelect = `SELECT k.id, k.group_id, k.name, g.name, k.active_version_i
 	COALESCE((SELECT group_concat(c.name, char(10)) FROM skill_categories sc
 		JOIN categories c ON c.id=sc.category_id WHERE sc.skill_id=k.id), ''),
 	COALESCE((SELECT substr(CAST(content AS TEXT), 1, 1500) FROM files WHERE version_id=k.active_version_id AND path='SKILL.md'), ''),
-	(SELECT MAX(created_at) FROM versions WHERE skill_id=k.id)
+	(SELECT MAX(created_at) FROM versions WHERE skill_id=k.id),
+	COALESCE((SELECT group_concat(g2.name, ', ') FROM skills k2 JOIN groups g2 ON g2.id=k2.group_id
+		WHERE k2.name=k.name AND k2.id<>k.id AND k2.deleted_at IS NULL AND k.deleted_at IS NULL), '')
 	FROM skills k JOIN groups g ON g.id=k.group_id JOIN versions v ON v.id=k.active_version_id `
 
 type scanner interface{ Scan(...any) error }
@@ -247,7 +250,7 @@ type scanner interface{ Scan(...any) error }
 func scanSkill(r scanner) (Skill, error) {
 	var k Skill
 	var cats, upd string
-	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &cats, &k.Preview, &upd)
+	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &cats, &k.Preview, &upd, &k.Also)
 	k.Updated, _ = time.Parse(time.RFC3339, upd)
 	if cats != "" {
 		k.Categories = strings.Split(cats, "\n")
@@ -441,4 +444,49 @@ func (s *Store) SetAccount(a Account) error {
 		ON CONFLICT(id) DO UPDATE SET name=excluded.name, salt=excluded.salt, hash=excluded.hash`,
 		a.Name, a.Salt, a.Hash)
 	return err
+}
+
+// AddCategory aggiunge una categoria senza toccare le altre della skill.
+func (s *Store) AddCategory(skillID, categoryID int64) error {
+	r, err := s.db.Exec(`INSERT OR IGNORE INTO skill_categories
+		SELECT k.id, c.id FROM skills k, categories c WHERE k.id=? AND c.id=?`, skillID, categoryID)
+	if err != nil {
+		return wrap(err)
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		var one int
+		if err := s.db.QueryRow(`SELECT 1 FROM skill_categories WHERE skill_id=? AND category_id=?`,
+			skillID, categoryID).Scan(&one); err != nil {
+			return ErrNotFound
+		}
+	}
+	return nil
+}
+
+// Siblings elenca le skill con lo stesso nome in altri gruppi (cestino escluso).
+func (s *Store) Siblings(skillID int64) ([]Skill, error) {
+	rows, err := s.db.Query(`SELECT k2.id FROM skills k JOIN skills k2 ON k2.name=k.name AND k2.id<>k.id
+		AND k2.deleted_at IS NULL WHERE k.id=? AND k.deleted_at IS NULL ORDER BY k2.group_id`, skillID)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	var out []Skill
+	for _, id := range ids {
+		k, err := s.Skill(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, nil
 }

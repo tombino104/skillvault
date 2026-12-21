@@ -253,3 +253,101 @@ func TestAccount(t *testing.T) {
 		t.Fatal("reset non applicato:", acc.Name)
 	}
 }
+
+func TestCopiesBulkAndRevert(t *testing.T) {
+	st, srv, c, csrf := setup(t)
+	form := func(kv ...string) url.Values {
+		out := url.Values{"csrf": {csrf}}
+		for i := 0; i < len(kv); i += 2 {
+			out.Add(kv[i], kv[i+1])
+		}
+		return out
+	}
+	for _, g := range []string{"uno", "due", "tre"} {
+		post(t, c, srv.URL+"/groups", form("name", g))
+	}
+	groups, _ := st.Groups() // due, tre, uno
+	two, three, one := groups[0].ID, groups[1].ID, groups[2].ID
+	post(t, c, srv.URL+"/skills", form("name", "a", "group", itoa(one)))
+	post(t, c, srv.URL+"/skills", form("name", "b", "group", itoa(one)))
+	list, _ := st.Skills(store.Filter{Group: one})
+	a, b := list[0], list[1]
+	post(t, c, srv.URL+"/categories", form("name", "x"))
+	cats, _ := st.Categories()
+
+	// Copia di più skill in più gruppi, con una già presente che viene saltata.
+	post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/copy", form("group", itoa(two)))
+	code, body := post(t, c, srv.URL+"/bulk", form("op", "copy", "id", itoa(a.ID), "id", itoa(b.ID), "group", itoa(two), "group", itoa(three), "back", "/?g="+itoa(one)))
+	if code != 200 || !strings.Contains(body, "Fatto: 3") || !strings.Contains(body, "Saltate 1") {
+		t.Fatalf("bulk copy: %d", code)
+	}
+	if l, _ := st.Skills(store.Filter{}); len(l) != 6 {
+		t.Fatal("attese 6 skill, sono", len(l))
+	}
+	// L'elenco segnala le altre copie.
+	if l, _ := st.Skills(store.Filter{Group: one}); !strings.Contains(l[0].Also, "due") || !strings.Contains(l[0].Also, "tre") {
+		t.Fatalf("also: %q", l[0].Also)
+	}
+	if code, _ := post(t, c, srv.URL+"/bulk", form("op", "category", "id", itoa(a.ID), "id", itoa(b.ID), "category", itoa(cats[0].ID))); code != 200 {
+		t.Fatal("bulk category", code)
+	}
+	if k, _ := st.Skill(a.ID); len(k.Categories) != 1 {
+		t.Fatal("categoria non aggiunta")
+	}
+	if code, _ := post(t, c, srv.URL+"/bulk", form("op", "copy", "id", itoa(a.ID))); code != 400 {
+		t.Fatal("copia senza gruppo:", code)
+	}
+	if code, _ := post(t, c, srv.URL+"/bulk", form("op", "boh", "id", itoa(a.ID))); code != 400 {
+		t.Fatal("azione sconosciuta:", code)
+	}
+
+	// Copie che divergono: confronto, porta qui, invia là.
+	sibs, _ := st.Siblings(a.ID)
+	if len(sibs) != 2 {
+		t.Fatal("fratelli:", len(sibs))
+	}
+	copyTwo := sibs[0]
+	v, _ := st.Versions(copyTwo.ID)
+	post(t, c, srv.URL+"/skills/"+itoa(copyTwo.ID)+"/save", form("base", itoa(v[0].ID), "path", "SKILL.md", "content", "diversa\n"))
+	res, _ := c.Get(srv.URL + "/?s=" + itoa(a.ID) + "&cmp=" + itoa(copyTwo.ID))
+	page, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(page), "Differenze tra due") || !strings.Contains(string(page), "diversa") || !strings.Contains(string(page), "Porta qui") {
+		t.Fatal("confronto tra copie non mostrato")
+	}
+	if code, _ := post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/pull", form("from", itoa(copyTwo.ID))); code != 200 {
+		t.Fatal("pull", code)
+	}
+	if code, _ := post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/pull", form("from", itoa(copyTwo.ID))); code != 409 {
+		t.Fatal("pull identico:", code)
+	}
+	if code, _ := post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/pull", form("from", itoa(b.ID))); code != 404 {
+		t.Fatal("pull da skill con altro nome:", code)
+	}
+
+	// Ripristino come nuova versione.
+	versions, _ := st.Versions(a.ID) // v2 (presa da due), v1
+	if code, _ := post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/revert", form("version", itoa(versions[1].ID))); code != 200 {
+		t.Fatal("revert", code)
+	}
+	versions, _ = st.Versions(a.ID)
+	if len(versions) != 3 || !strings.Contains(versions[0].Note, "ripristinata da v1") {
+		t.Fatalf("versioni dopo revert: %d", len(versions))
+	}
+	if code, _ := post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/revert", form("version", itoa(versions[0].ID))); code != 409 {
+		t.Fatal("revert della versione già attiva:", code)
+	}
+
+	// Cestino con annulla, e ricerca rapida.
+	_, body = post(t, c, srv.URL+"/skills/"+itoa(b.ID)+"/delete", form())
+	if !strings.Contains(body, "Annulla") {
+		t.Fatal("manca il pulsante annulla")
+	}
+	res, _ = c.Get(srv.URL + "/palette.json")
+	data, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 || !strings.Contains(string(data), `"L":"a"`) || !strings.Contains(string(data), `"gruppo"`) {
+		t.Fatalf("palette: %s", data)
+	}
+	if res, _ := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(srv.URL + "/palette.json"); res.StatusCode != http.StatusSeeOther {
+		t.Fatal("palette senza accesso:", res.StatusCode)
+	}
+}

@@ -248,3 +248,16 @@ func Diff(a, b string) []Line {
 	}
 	return out
 }
+
+// Same dice se due insiemi di file hanno gli stessi percorsi e contenuti.
+func Same(a, b store.Files) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for p, c := range a {
+		if d, ok := b[p]; !ok || !bytes.Equal(c, d) {
+			return false
+		}
+	}
+	return true
+}

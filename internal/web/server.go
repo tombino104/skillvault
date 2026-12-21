@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -69,6 +70,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		"date": func(t time.Time) string { return t.Local().Format("02/01/2006 15:04") },
 		"ago":  ago,
 		"desc": skill.Description,
+		"ismd": func(p string) bool { return strings.HasSuffix(strings.ToLower(p), ".md") },
 	}).ParseFS(assets, "templates/*.html"))
 
 	mux := http.NewServeMux()
@@ -80,6 +82,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 
 	mux.Handle("GET /{$}", s.private(s.index))
 	mux.Handle("GET /account", s.private(s.accountPage))
+	mux.Handle("GET /palette.json", s.private(s.palette))
 	mux.Handle("GET /skills/{id}/export", s.private(s.export))
 	for pattern, h := range map[string]struct {
 		do  action
@@ -101,6 +104,9 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		"POST /skills/{id}/delete":      {s.delete, "trashed"},
 		"POST /skills/{id}/restore":     {s.restore, "restored"},
 		"POST /skills/{id}/delete-file": {s.deleteFile, "file-deleted"},
+		"POST /skills/{id}/pull":        {s.pull, "pulled"},
+		"POST /skills/{id}/revert":      {s.revert, "reverted"},
+		"POST /bulk":                    {s.bulk, "bulk"},
 	} {
 		mux.Handle(pattern, s.private(s.post(h.do, h.msg)))
 	}
@@ -116,6 +122,20 @@ var messages = map[string]string{
 	"activated": "Versione resa attiva.", "copied": "Skill copiata: ora è indipendente dall'originale.",
 	"categories": "Categorie salvate.", "trashed": "Spostata nel cestino.", "restored": "Skill ripristinata.",
 	"file-deleted": "File tolto in una nuova versione.",
+	"pulled":       "Nuova versione presa dall'altra copia.",
+	"reverted":     "Versione ripristinata come nuova.",
+}
+
+// message è il testo di conferma mostrato dopo un'azione.
+func message(q url.Values) string {
+	if q.Get("ok") != "bulk" {
+		return messages[q.Get("ok")]
+	}
+	m := fmt.Sprintf("Fatto: %s.", q.Get("n"))
+	if n := q.Get("skip"); n != "" && n != "0" {
+		m += fmt.Sprintf(" Saltate %s (già presenti o non valide).", n)
+	}
+	return m
 }
 
 func headers(next http.Handler) http.Handler {
@@ -226,7 +246,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session) {
 	s.render(w, http.StatusOK, "account.html", struct {
 		CSRF, User, Msg string
-	}{ses.csrf, s.auth.name(), messages[r.URL.Query().Get("ok")]})
+		Undo            int64
+	}{ses.csrf, s.auth.name(), message(r.URL.Query()), 0})
 }
 
 func (s *Server) changeAccount(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -255,6 +276,7 @@ type page struct {
 	CSRF       string
 	User       string
 	Msg        string
+	Undo       int64 // skill appena spostata nel cestino, per l'annulla
 	Filter     store.Filter
 	Groups     []store.Group
 	Categories []store.Category
@@ -265,15 +287,32 @@ type page struct {
 
 type detail struct {
 	store.Skill
-	Versions  []store.Version
-	Version   store.Version // versione mostrata
-	Paths     []string
-	File      string
-	Content   string
-	Binary    bool
-	Compare   *store.Version
-	Diff      []fileDiff
-	CatStates []catState
+	Versions     []store.Version
+	Rows         []row
+	Version      store.Version // versione mostrata
+	Paths        []string
+	File         string
+	Content      string
+	Binary       bool
+	Comparing    bool
+	CompareTitle string
+	Diff         []fileDiff
+	CatStates    []catState
+	Siblings     []sibling
+}
+
+// row è una riga della cronologia.
+type row struct {
+	store.Version
+	PrevID  int64 // versione precedente, 0 per la prima
+	Active  bool
+	Viewing bool
+}
+
+// sibling è la stessa skill in un altro gruppo.
+type sibling struct {
+	store.Skill
+	Same bool // contenuto identico alla versione attiva di questa
 }
 
 type catState struct {
@@ -328,7 +367,10 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 	p := page{CSRF: ses.csrf, Filter: store.Filter{
 		Group: num(q.Get("g")), Category: num(q.Get("c")),
 		Query: strings.TrimSpace(q.Get("q")), Deleted: q.Get("trash") == "1", Recent: q.Get("o") == "recent",
-	}, User: s.auth.name(), Msg: messages[q.Get("ok")]}
+	}, User: s.auth.name(), Msg: message(q)}
+	if q.Get("ok") == "trashed" {
+		p.Undo = num(q.Get("undo"))
+	}
 	var err error
 	if p.Groups, err = s.st.Groups(); err != nil {
 		s.fail(w, err)
@@ -400,12 +442,44 @@ func (s *Server) detail(id int64, q url.Values, cats []store.Category) (*detail,
 		}
 		d.CatStates = append(d.CatStates, catState{c, on})
 	}
-	if other, ok := find(num(q.Get("diff"))); ok {
+	for i, v := range d.Versions {
+		r := row{Version: v, Active: v.ID == k.ActiveID, Viewing: v.ID == d.Version.ID}
+		if i+1 < len(d.Versions) {
+			r.PrevID = d.Versions[i+1].ID
+		}
+		d.Rows = append(d.Rows, r)
+	}
+	if !k.Deleted {
+		sibs, err := s.st.Siblings(id)
+		if err != nil {
+			return nil, err
+		}
+		var mine store.Files
+		for _, sb := range sibs {
+			if mine == nil {
+				if mine, err = s.st.Files(id, k.ActiveID); err != nil {
+					return nil, err
+				}
+			}
+			theirs, err := s.st.Files(sb.ID, sb.ActiveID)
+			if err != nil {
+				return nil, err
+			}
+			d.Siblings = append(d.Siblings, sibling{sb, skill.Same(mine, theirs)})
+			if sb.ID == num(q.Get("cmp")) {
+				d.Comparing = true
+				d.CompareTitle = fmt.Sprintf("tra %s (v%d) e %s (v%d)", sb.Group, sb.ActiveNumber, k.Group, d.Version.Number)
+				d.Diff = compare(theirs, files)
+			}
+		}
+	}
+	if other, ok := find(num(q.Get("diff"))); ok && !d.Comparing {
 		old, err := s.st.Files(id, other.ID)
 		if err != nil {
 			return nil, err
 		}
-		d.Compare = &other
+		d.Comparing = true
+		d.CompareTitle = fmt.Sprintf("da v%d a v%d", other.Number, d.Version.Number)
 		d.Diff = compare(old, files)
 	}
 	return d, nil
@@ -629,7 +703,179 @@ func (s *Server) setCategories(w http.ResponseWriter, r *http.Request) (string, 
 }
 
 func (s *Server) delete(w http.ResponseWriter, r *http.Request) (string, error) {
-	return "/", s.st.Delete(id(r))
+	return "/?undo=" + r.PathValue("id"), s.st.Delete(id(r))
+}
+
+// pull porta in una skill il contenuto attivo di un'altra copia dello stesso nome.
+func (s *Server) pull(w http.ResponseWriter, r *http.Request) (string, error) {
+	sibs, err := s.st.Siblings(id(r))
+	if err != nil {
+		return "", err
+	}
+	from := num(r.PostFormValue("from"))
+	for _, src := range sibs {
+		if src.ID != from {
+			continue
+		}
+		theirs, err := s.st.Files(src.ID, src.ActiveID)
+		if err != nil {
+			return "", err
+		}
+		k, err := s.st.Skill(id(r))
+		if err != nil {
+			return "", err
+		}
+		mine, err := s.st.Files(k.ID, k.ActiveID)
+		if err != nil {
+			return "", err
+		}
+		if skill.Same(mine, theirs) {
+			return "", store.ErrUnchanged
+		}
+		note := fmt.Sprintf("presa da %s v%d", src.Group, src.ActiveNumber)
+		_, err = s.st.AddVersion(k.ID, note, "copia", theirs)
+		return skillURL(k.ID), err
+	}
+	return "", store.ErrNotFound
+}
+
+// revert rimette come nuova versione il contenuto di una versione vecchia.
+func (s *Server) revert(w http.ResponseWriter, r *http.Request) (string, error) {
+	k, err := s.st.Skill(id(r))
+	if err != nil {
+		return "", err
+	}
+	vid := num(r.PostFormValue("version"))
+	versions, err := s.st.Versions(k.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, v := range versions {
+		if v.ID != vid {
+			continue
+		}
+		old, err := s.st.Files(k.ID, v.ID)
+		if err != nil {
+			return "", err
+		}
+		cur, err := s.st.Files(k.ID, k.ActiveID)
+		if err != nil {
+			return "", err
+		}
+		if skill.Same(old, cur) {
+			return "", store.ErrUnchanged
+		}
+		_, err = s.st.AddVersion(k.ID, fmt.Sprintf("ripristinata da v%d", v.Number), "ripristino", old)
+		return skillURL(k.ID), err
+	}
+	return "", store.ErrNotFound
+}
+
+// backURL tiene i filtri della pagina da cui è partita un'azione su più skill.
+func backURL(raw string) url.Values {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "" || u.Host != "" || strings.HasPrefix(raw, "//") {
+		return url.Values{}
+	}
+	q := u.Query()
+	for _, k := range []string{"ok", "n", "skip", "undo"} {
+		q.Del(k)
+	}
+	return q
+}
+
+// bulk applica la stessa azione a più skill scelte nell'elenco.
+func (s *Server) bulk(w http.ResponseWriter, r *http.Request) (string, error) {
+	var ids []int64
+	for _, v := range r.PostForm["id"] {
+		if n := num(v); n > 0 {
+			ids = append(ids, n)
+		}
+	}
+	if len(ids) == 0 {
+		return "", bad("scegli almeno una skill")
+	}
+	if len(ids) > 500 {
+		return "", bad("troppe skill selezionate")
+	}
+	done, skipped := 0, 0
+	count := func(err error) error {
+		switch {
+		case err == nil:
+			done++
+		case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrExists):
+			skipped++
+		default:
+			return err
+		}
+		return nil
+	}
+	switch r.PostFormValue("op") {
+	case "copy":
+		var groups []int64
+		for _, v := range r.PostForm["group"] {
+			if n := num(v); n > 0 {
+				groups = append(groups, n)
+			}
+		}
+		if len(groups) == 0 {
+			return "", bad("scegli almeno un gruppo di destinazione")
+		}
+		for _, sid := range ids {
+			for _, g := range groups {
+				_, err := s.st.Copy(sid, g)
+				if err := count(err); err != nil {
+					return "", groupMissing(err)
+				}
+			}
+		}
+	case "category":
+		cat := num(r.PostFormValue("category"))
+		if cat == 0 {
+			return "", bad("scegli una categoria")
+		}
+		for _, sid := range ids {
+			if err := count(s.st.AddCategory(sid, cat)); err != nil {
+				return "", err
+			}
+		}
+	case "trash":
+		for _, sid := range ids {
+			if err := count(s.st.Delete(sid)); err != nil {
+				return "", err
+			}
+		}
+	default:
+		return "", bad("azione non valida")
+	}
+	q := backURL(r.PostFormValue("back"))
+	q.Set("n", strconv.Itoa(done))
+	q.Set("skip", strconv.Itoa(skipped))
+	return "/?" + q.Encode(), nil
+}
+
+// palette dà l'elenco per la ricerca rapida (Ctrl+K).
+func (s *Server) palette(w http.ResponseWriter, r *http.Request, _ session) {
+	type item struct{ K, L, S, U string }
+	var out []item
+	skills, err := s.st.Skills(store.Filter{})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, k := range skills {
+		out = append(out, item{"skill", k.Name, k.Group, skillURL(k.ID)})
+	}
+	groups, _ := s.st.Groups()
+	for _, g := range groups {
+		out = append(out, item{"gruppo", g.Name, "", "/?g=" + strconv.FormatInt(g.ID, 10)})
+	}
+	cats, _ := s.st.Categories()
+	for _, c := range cats {
+		out = append(out, item{"categoria", c.Name, "", "/?c=" + strconv.FormatInt(c.ID, 10)})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) (string, error) {

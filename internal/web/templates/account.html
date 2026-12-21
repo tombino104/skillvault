@@ -1,7 +1,8 @@
 {{template "head"}}
 <body>
 {{template "header" .}}
-{{if .Msg}}<div class="toast" role="status">{{.Msg}}</div>{{end}}
+{{template "palette"}}
+{{template "toast" .}}
 <div class="narrow">
   <p><a href="/">← Torna alle skill</a></p>
   <h1>Account</h1>

@@ -21,7 +21,13 @@
 - Un gruppo per agente, ognuno con le proprie skill; copia da un gruppo all'altro.
 - Versioni: confronto, riattivazione, esportazione zip. Importazione di `SKILL.md` o zip.
 - Categorie personali, ricerca, cestino recuperabile.
-- Tema chiaro, scuro o automatico, con cinque colori; scorciatoie `Ctrl/Cmd+S` per salvare e `/` per cercare.
+- Editor con anteprima Markdown e campi per nome e descrizione.
+- Se la stessa skill esiste in più agenti, l'elenco lo dice; si confrontano le copie e si porta il contenuto dall'una all'altra.
+- Selezione di più skill per copiarle in più gruppi, aggiungere una categoria o spostarle nel cestino (con «annulla»).
+- Cronologia con «cosa è cambiato» e «ripristina come nuova versione».
+- Temi automatico, chiaro, scuro, Nord e Solarized; cinque colori; testo dell'editor regolabile.
+- Colonne ridimensionabili, vista pensata per il telefono, trascina un file per importarlo.
+- Scorciatoie: `Ctrl/Cmd+K` ricerca rapida, `Ctrl/Cmd+S` salva, `/` cerca nell'elenco.
 - Un account con nome utente e cambio password.
 - Un solo binario, SQLite, nessuna chiamata verso l'esterno.
 
