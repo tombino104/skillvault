@@ -3,6 +3,7 @@ package web
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -63,6 +64,22 @@ func ago(t time.Time) string {
 	return t.Local().Format("02/01/2006")
 }
 
+// version cambia quando cambia un file statico: così il browser non mescola
+// pagine nuove con CSS o JavaScript rimasti in cache dalla versione precedente.
+var version = func() string {
+	h := sha256.New()
+	fs.WalkDir(assets, "static", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, _ := assets.ReadFile(p)
+			h.Write(b)
+		}
+		return err
+	})
+	return fmt.Sprintf("%x", h.Sum(nil)[:6])
+}()
+
+func asset(name string) string { return "/static/" + name + "?v=" + version }
+
 // New costruisce il gestore HTTP dell'applicazione.
 func New(st *store.Store, o Options) (http.Handler, error) {
 	a, err := newAuth(st, o.User, o.Password, o.SecureCookie, o.ResetAccount)
@@ -71,10 +88,11 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	}
 	s := &Server{st: st, auth: a, fresh: map[string]string{}}
 	s.tpl = template.Must(template.New("").Funcs(template.FuncMap{
-		"date": func(t time.Time) string { return t.Local().Format("02/01/2006 15:04") },
-		"ago":  ago,
-		"desc": skill.Description,
-		"ismd": func(p string) bool { return strings.HasSuffix(strings.ToLower(p), ".md") },
+		"date":  func(t time.Time) string { return t.Local().Format("02/01/2006 15:04") },
+		"ago":   ago,
+		"asset": asset,
+		"desc":  skill.Description,
+		"ismd":  func(p string) bool { return strings.HasSuffix(strings.ToLower(p), ".md") },
 	}).ParseFS(assets, "templates/*.html"))
 
 	mux := http.NewServeMux()
@@ -124,8 +142,8 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 }
 
 var messages = map[string]string{
-	"account": "Account aggiornato.", "group": "Gruppo creato.", "renamed": "Gruppo rinominato.",
-	"group-deleted": "Gruppo eliminato.", "category": "Categoria creata.", "category-deleted": "Categoria eliminata.",
+	"account": "Account aggiornato.", "group": "Agente creato.", "renamed": "Agente rinominato.",
+	"group-deleted": "Agente eliminato.", "category": "Categoria creata.", "category-deleted": "Categoria eliminata.",
 	"created": "Skill creata.", "imported": "Importazione riuscita.", "saved": "Nuova versione salvata.",
 	"activated": "Versione resa attiva.", "copied": "Skill copiata: ora è indipendente dall'originale.",
 	"categories": "Categorie salvate.", "trashed": "Spostata nel cestino.", "restored": "Skill ripristinata.",
@@ -153,8 +171,13 @@ func headers(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
-		if !strings.HasPrefix(r.URL.Path, "/static/") {
+		switch {
+		case !strings.HasPrefix(r.URL.Path, "/static/"):
 			h.Set("Cache-Control", "no-store")
+		case r.URL.Query().Get("v") == version:
+			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		default:
+			h.Set("Cache-Control", "no-cache")
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		next.ServeHTTP(w, r)
@@ -918,7 +941,7 @@ func (s *Server) palette(w http.ResponseWriter, r *http.Request, _ session) {
 	}
 	groups, _ := s.st.Groups()
 	for _, g := range groups {
-		out = append(out, item{"gruppo", g.Name, "", "/?g=" + strconv.FormatInt(g.ID, 10)})
+		out = append(out, item{"agente", g.Name, "", "/?g=" + strconv.FormatInt(g.ID, 10)})
 	}
 	cats, _ := s.st.Categories()
 	for _, c := range cats {

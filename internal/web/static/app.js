@@ -161,24 +161,25 @@ if (area && editor && window.CodeMirror) {
   const toggle = $("#preview-toggle");
   const prev = $("#preview");
   const split = $("#split");
+  const pane = $("#preview-pane");
   let timer;
   const render = () => { prev.innerHTML = renderMarkdown(cm.getValue()); };
   toggle?.addEventListener("click", () => {
-    const on = prev.hidden;
-    prev.hidden = !on;
+    const on = pane.hidden;
+    pane.hidden = !on;
     split.classList.toggle("on", on);
     toggle.setAttribute("aria-pressed", String(on));
     store.set("sv-preview", on ? "1" : "0");
     if (on) render();
     cm.refresh();
   });
-  if (toggle && store.get("sv-preview", "0") === "1") toggle.click();
+  if (toggle && store.get("sv-preview", "1") === "1") toggle.click();
 
   cm.on("change", () => {
     dirty = true;
     if (save) save.disabled = false;
     if (!fromField) fieldsFromDoc();
-    if (prev && !prev.hidden) {
+    if (pane && !pane.hidden) {
       clearTimeout(timer);
       timer = setTimeout(render, 150);
     }
@@ -315,7 +316,7 @@ let palShown = [];
 let palSel = 0;
 
 const ACTIONS = [
-  { K: "azione", L: "Nuova skill", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("Nuova skill")); if (d) { d.open = true; $("input", d)?.focus(); } } },
+  { K: "azione", L: "Nuova skill", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("+ Nuova skill")); if (d) { d.open = true; $("input", d)?.focus(); } } },
   { K: "azione", L: "Importa un file", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("Importa")); if (d) { d.open = true; } } },
   { K: "azione", L: "Cestino", U: "/?trash=1" },
   { K: "azione", L: "Account", U: "/account" },

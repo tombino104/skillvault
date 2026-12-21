@@ -5,28 +5,31 @@
 {{template "toast" .}}
 <div class="drop" id="drop" hidden><p>Rilascia qui un file .md o .zip per importarlo</p><small id="drop-where"></small></div>
 <main class="{{if .Detail}}view-detail{{else}}view-list{{end}}">
-<div class="resizer" data-var="--w1" role="separator" aria-orientation="vertical" aria-label="Larghezza dei gruppi" tabindex="0"></div>
+<div class="resizer" data-var="--w1" role="separator" aria-orientation="vertical" aria-label="Larghezza degli agenti" tabindex="0"></div>
 <div class="resizer" data-var="--w2" role="separator" aria-orientation="vertical" aria-label="Larghezza dell'elenco" tabindex="0"></div>
 
 <nav>
-  <h2>Gruppi</h2>
+  <h2>Agenti</h2>
   <ul>
-    <li><a href="{{.URL "g" 0 "trash" ""}}" {{if and (not .Filter.Group) (not .Filter.Deleted)}}class="on"{{end}}>Tutte <span>{{.Total}}</span></a></li>
-    {{range .Groups}}<li><a href="{{$.URL "g" .ID "trash" ""}}" {{if eq $.Filter.Group .ID}}class="on"{{end}}>{{.Name}} <span>{{.Count}}</span></a></li>{{end}}
+    <li><a href="{{.URL "g" 0 "trash" ""}}" {{if and (not .Filter.Group) (not .Filter.Deleted)}}class="on"{{end}}>{{template "i-grid"}}Tutte le skill <span>{{.Total}}</span></a></li>
+    {{range .Groups}}<li><a href="{{$.URL "g" .ID "trash" ""}}" {{if eq $.Filter.Group .ID}}class="on"{{end}}>{{template "i-bot"}}{{.Name}} <span>{{.Count}}</span></a></li>{{end}}
   </ul>
-  <form method="post" action="/groups" class="row">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <input name="name" placeholder="Nuovo gruppo" aria-label="Nuovo gruppo" required maxlength="80"><button>+</button>
-  </form>
+  <details class="add" {{if not .Groups}}open{{end}}>
+    <summary>+ Nuovo agente</summary>
+    <form method="post" action="/groups" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input name="name" placeholder="Nome" aria-label="Nome del nuovo agente" required maxlength="80"><button>Crea</button>
+    </form>
+  </details>
   {{range .Groups}}{{if eq $.Filter.Group .ID}}
   <details>
     <summary>Gestisci “{{.Name}}”</summary>
     <form method="post" action="/groups/{{.ID}}/rename" class="row">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <input name="name" value="{{.Name}}" aria-label="Nome del gruppo" required maxlength="80"><button>Rinomina</button>
+      <input name="name" value="{{.Name}}" aria-label="Nome dell'agente" required maxlength="80"><button>Rinomina</button>
     </form>
-    <form method="post" action="/groups/{{.ID}}/delete" data-confirm="Eliminare il gruppo vuoto “{{.Name}}”?">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Elimina gruppo</button>
+    <form method="post" action="/groups/{{.ID}}/delete" data-confirm="Eliminare l'agente vuoto “{{.Name}}”?">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Elimina agente</button>
     </form>
   </details>
   {{end}}{{end}}
@@ -40,15 +43,41 @@
       </form>
     </li>{{end}}
   </ul>
-  <form method="post" action="/categories" class="row">
+  <details class="add">
+    <summary>+ Nuova categoria</summary>
+    <form method="post" action="/categories" class="row">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input name="name" placeholder="Nuova categoria" aria-label="Nuova categoria" required maxlength="80"><button>+</button>
   </form>
+  </details>
 
-  <p><a href="{{if .Filter.Deleted}}/{{else}}/?trash=1{{end}}" {{if .Filter.Deleted}}class="on"{{end}}>🗑 Cestino</a></p>
+  <p class="trash"><a href="{{if .Filter.Deleted}}/{{else}}/?trash=1{{end}}" {{if .Filter.Deleted}}class="on"{{end}}>{{template "i-trash"}}Cestino</a></p>
 </nav>
 
 <section class="list">
+  {{if and .Groups (not .Filter.Deleted)}}
+  <div class="newbar">
+  <details class="new">
+    <summary class="button primary">+ Nuova skill</summary>
+    <form method="post" action="/skills">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input name="name" placeholder="nome-skill" aria-label="Nome della skill" required maxlength="80">
+      {{template "groupSelect" .}}
+      <button class="primary">Crea</button>
+    </form>
+  </details>
+  <details class="new">
+    <summary class="button">Importa</summary>
+    <form method="post" action="/import" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="file" name="file" accept=".md,.zip" aria-label="File da importare" required>
+      {{template "groupSelect" .}}
+      <button class="primary">Importa</button>
+    </form>
+    <small>Se la skill esiste già in quell'agente, diventa una nuova versione.</small>
+  </details>
+  </div>
+  {{end}}
   <div class="sort">
     <a href="{{.URL "o" ""}}" {{if not .Filter.Recent}}class="on"{{end}}>Per nome</a>
     <a href="{{.URL "o" "recent"}}" {{if .Filter.Recent}}class="on"{{end}}>Più recenti</a>
@@ -72,7 +101,7 @@
     <input type="hidden" name="back" value="{{.URL}}">
     <strong><span id="bulk-n">0</span> selezionate</strong>
     <details>
-      <summary>Copia in altri gruppi…</summary>
+      <summary>Copia in altri agenti…</summary>
       <div class="checks">{{range .Groups}}<label><input type="checkbox" name="group" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
       <button name="op" value="copy" class="primary">Copia</button>
     </details>
@@ -83,27 +112,6 @@
     <button name="op" value="trash" class="danger" data-confirm="Spostare le skill selezionate nel cestino?">Sposta nel cestino</button>
   </form>
   {{end}}
-  {{if and .Groups (not .Filter.Deleted)}}
-  <details>
-    <summary>Nuova skill</summary>
-    <form method="post" action="/skills">
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <input name="name" placeholder="nome-skill" aria-label="Nome della skill" required maxlength="80">
-      {{template "groupSelect" .}}
-      <button class="primary">Crea</button>
-    </form>
-  </details>
-  <details>
-    <summary>Importa .md o .zip</summary>
-    <form method="post" action="/import" enctype="multipart/form-data">
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <input type="file" name="file" accept=".md,.zip" aria-label="File da importare" required>
-      {{template "groupSelect" .}}
-      <button class="primary">Importa</button>
-    </form>
-    <small>Se la skill esiste già nel gruppo, diventa una nuova versione.</small>
-  </details>
-  {{end}}
 </section>
 
 <article>
@@ -112,8 +120,12 @@
   <div class="title">
     <h1>{{.Name}}</h1>
     <span class="tag">{{.Group}}</span>
+    <span class="tag {{if eq .Version.ID .ActiveID}}active{{end}}">v{{.Version.Number}}{{if eq .Version.ID .ActiveID}} attiva{{end}}</span>
+    <span class="grow"></span>
+    <a class="button" href="#history">Cronologia</a>
     <a class="button" href="/skills/{{.ID}}/export?v={{.Version.ID}}">Esporta zip (v{{.Version.Number}})</a>
   </div>
+  <p class="meta">{{with desc .Preview}}{{.}} · {{end}}modificata {{ago .Updated}}{{if .Also}} · anche in {{.Also}}{{end}}</p>
 
   {{if .Deleted}}
   <form method="post" action="/skills/{{.ID}}/restore">
@@ -156,14 +168,15 @@
     </div>{{end}}
     {{if ismd .File}}<div class="etools"><button type="button" id="preview-toggle" aria-pressed="false">Anteprima</button></div>{{end}}
     <div class="split" id="split">
+    <div class="pane"><p class="label">{{.File}}</p>
     {{/* Il browser scarta il primo a capo dopo il tag: per questo ce n'è uno in più. */}}
     <textarea name="content" id="content" aria-label="Contenuto di {{.File}}" {{if .Deleted}}readonly{{end}}>
-{{.Content}}</textarea>
-    <div id="preview" class="preview" hidden></div>
+{{.Content}}</textarea></div>
+    <div class="pane" id="preview-pane" hidden><p class="label">Anteprima</p><div id="preview" class="preview"></div></div>
     </div>
     {{if not .Deleted}}<div class="row">
-      <input name="note" placeholder="Nota sulla modifica (facoltativa)" aria-label="Nota" maxlength="200">
-      <button class="primary" id="save" title="Ctrl/Cmd + S">Salva nuova versione</button>
+      <input name="note" placeholder="Cosa hai cambiato? (facoltativo)" aria-label="Nota" maxlength="200">
+      <button class="primary" id="save" title="Ctrl/Cmd + S">Salva versione</button>
     </div>{{end}}
   </form>
   {{end}}
@@ -213,7 +226,7 @@
   </table>
   {{end}}
 
-  <h2>Cronologia</h2>
+  <h2 id="history">Cronologia</h2>
   <table>
     {{range .Rows}}
     <tr {{if .Viewing}}class="on"{{end}}>
@@ -243,10 +256,10 @@
   <h2>Azioni</h2>
   <form method="post" action="/skills/{{.ID}}/copy" class="row">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <select name="group" aria-label="Gruppo di destinazione" required>
+    <select name="group" aria-label="Agente di destinazione" required>
       {{range $.Groups}}{{if ne .ID $.Detail.GroupID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
     </select>
-    <button>Copia nel gruppo</button>
+    <button>Copia nell'agente</button>
   </form>
   <form method="post" action="/skills/{{.ID}}/delete" data-confirm="Spostare “{{.Name}}” nel cestino?">
     <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Sposta nel cestino</button>
@@ -255,7 +268,7 @@
 {{else}}
   <div class="empty big">
     {{if .Groups}}<p>Scegli una skill dall'elenco, oppure creane una nuova.</p><p><small>Premi <kbd>/</kbd> per cercare.</small></p>
-    {{else}}<p>Per iniziare crea un gruppo: di solito uno per agente.</p><p><small>Poi crei o importi le sue skill.</small></p>{{end}}
+    {{else}}<p>Per iniziare crea un agente.</p><p><small>Poi crei o importi le sue skill.</small></p>{{end}}
   </div>
 {{end}}
 </article>
@@ -263,7 +276,7 @@
 </body>
 </html>
 
-{{define "groupSelect"}}<select name="group" aria-label="Gruppo" required>
+{{define "groupSelect"}}<select name="group" aria-label="Agente" required>
   {{range .Groups}}<option value="{{.ID}}" {{if eq $.Filter.Group .ID}}selected{{end}}>{{.Name}}</option>{{end}}
 </select>{{end}}
 
@@ -278,11 +291,11 @@
 
 {{define "header"}}<header>
   <button type="button" class="burger" id="burger" aria-label="Apri il menu">☰</button>
-  <a href="/" class="brand"><img src="/static/logo.svg" alt="" width="24" height="24"> <span>Skillvault</span></a>
-  <button type="button" id="open-palette" class="button search-btn">Cerca <kbd>Ctrl K</kbd></button>
-  <a href="" class="button hide-sm">⟳ Aggiorna</a>
+  <a href="/" class="brand"><img src="{{asset "logo.svg"}}" alt="" width="24" height="24"> <span>Skillvault</span></a>
+  <button type="button" id="open-palette" class="button search-btn">{{template "i-search"}}<span>Cerca skill, agenti, azioni</span> <kbd>Ctrl K</kbd></button>
+  <a href="" class="button hide-sm" title="Aggiorna" aria-label="Aggiorna">⟳</a>
   <details class="menu">
-    <summary class="button">Aspetto</summary>
+    <summary class="button" title="Aspetto" aria-label="Aspetto">{{template "i-theme"}}</summary>
     <div class="pop">
       <p>Tema</p>
       <div class="seg">
@@ -313,3 +326,9 @@
   <a href="/account" class="button">{{.User}}</a>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Esci</button></form>
 </header>{{end}}
+
+{{define "i-grid"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>{{end}}
+{{define "i-bot"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14v10H5zM12 9V5H9M2 14h3M19 14h3M9 13v2M15 13v2"/></svg>{{end}}
+{{define "i-trash"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>{{end}}
+{{define "i-search"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>{{end}}
+{{define "i-theme"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z"/></svg>{{end}}

@@ -345,7 +345,7 @@ func TestCopiesBulkAndRevert(t *testing.T) {
 	}
 	res, _ = c.Get(srv.URL + "/palette.json")
 	data, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || !strings.Contains(string(data), `"L":"a"`) || !strings.Contains(string(data), `"gruppo"`) {
+	if res.StatusCode != 200 || !strings.Contains(string(data), `"L":"a"`) || !strings.Contains(string(data), `"agente"`) {
 		t.Fatalf("palette: %s", data)
 	}
 	if res, _ := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(srv.URL + "/palette.json"); res.StatusCode != http.StatusSeeOther {
@@ -432,5 +432,18 @@ func TestMCP(t *testing.T) {
 	post(t, c, srv.URL+"/tokens/"+itoa(toks[0].ID)+"/delete", url.Values{"csrf": {csrf}})
 	if code, _ := call(tok, "tools/list", nil); code != 401 {
 		t.Fatal("token revocato ancora valido:", code)
+	}
+}
+
+func TestAssetsVersioned(t *testing.T) {
+	_, srv, c, _ := setup(t)
+	res, _ := c.Get(srv.URL + "/")
+	page, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(page), "/static/app.css?v="+version) {
+		t.Fatal("CSS senza versione")
+	}
+	res, _ = c.Get(srv.URL + asset("app.css"))
+	if !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Fatal(res.Header.Get("Cache-Control"))
 	}
 }
