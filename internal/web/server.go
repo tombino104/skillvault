@@ -17,6 +17,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -33,6 +34,9 @@ type Server struct {
 	st   *store.Store
 	auth *auth
 	tpl  *template.Template
+
+	mu    sync.Mutex
+	fresh map[string]string // token appena creato, mostrato una sola volta (chiave: sessione)
 }
 
 // Options sono le impostazioni di avvio.
@@ -65,7 +69,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{st: st, auth: a}
+	s := &Server{st: st, auth: a, fresh: map[string]string{}}
 	s.tpl = template.Must(template.New("").Funcs(template.FuncMap{
 		"date": func(t time.Time) string { return t.Local().Format("02/01/2006 15:04") },
 		"ago":  ago,
@@ -79,6 +83,8 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("POST /mcp", s.mcp)
+	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "usa POST", http.StatusMethodNotAllowed) })
 
 	mux.Handle("GET /{$}", s.private(s.index))
 	mux.Handle("GET /account", s.private(s.accountPage))
@@ -89,6 +95,8 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		msg string // chiave del messaggio mostrato dopo l'azione
 	}{
 		"POST /logout":                  {s.logout, ""},
+		"POST /tokens":                  {s.createToken, "token"},
+		"POST /tokens/{id}/delete":      {s.deleteToken, "token-deleted"},
 		"POST /account":                 {s.changeAccount, "account"},
 		"POST /groups":                  {s.createGroup, "group"},
 		"POST /groups/{id}/rename":      {s.renameGroup, "renamed"},
@@ -122,8 +130,9 @@ var messages = map[string]string{
 	"activated": "Versione resa attiva.", "copied": "Skill copiata: ora è indipendente dall'originale.",
 	"categories": "Categorie salvate.", "trashed": "Spostata nel cestino.", "restored": "Skill ripristinata.",
 	"file-deleted": "File tolto in una nuova versione.",
-	"pulled":       "Nuova versione presa dall'altra copia.",
-	"reverted":     "Versione ripristinata come nuova.",
+	"token":        "Token creato: copialo ora, non verrà più mostrato.", "token-deleted": "Token revocato.",
+	"pulled":   "Nuova versione presa dall'altra copia.",
+	"reverted": "Versione ripristinata come nuova.",
 }
 
 // message è il testo di conferma mostrato dopo un'azione.
@@ -244,10 +253,51 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session) {
-	s.render(w, http.StatusOK, "account.html", struct {
-		CSRF, User, Msg string
-		Undo            int64
-	}{ses.csrf, s.auth.name(), message(r.URL.Query()), 0})
+	groups, err := s.st.Groups()
+	if err == nil {
+		var toks []store.Token
+		if toks, err = s.st.Tokens(); err == nil {
+			scheme := "http"
+			if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+				scheme = "https"
+			}
+			s.mu.Lock()
+			fresh := s.fresh[ses.csrf]
+			delete(s.fresh, ses.csrf)
+			s.mu.Unlock()
+			s.render(w, http.StatusOK, "account.html", struct {
+				CSRF, User, Msg, Fresh, MCP string
+				Undo                        int64
+				Groups                      []store.Group
+				Tokens                      []store.Token
+			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, groups, toks})
+			return
+		}
+	}
+	s.fail(w, err)
+}
+
+func (s *Server) createToken(w http.ResponseWriter, r *http.Request) (string, error) {
+	name, err := cleanName(r.PostFormValue("name"))
+	if err != nil {
+		return "", err
+	}
+	tok, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	if err := s.st.CreateToken(name, num(r.PostFormValue("group")), tokenHash(tok)); err != nil {
+		return "", err
+	}
+	ses, _ := s.auth.session(r)
+	s.mu.Lock()
+	s.fresh[ses.csrf] = tok
+	s.mu.Unlock()
+	return "/account", nil
+}
+
+func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request) (string, error) {
+	return "/account", s.st.DeleteToken(id(r))
 }
 
 func (s *Server) changeAccount(w http.ResponseWriter, r *http.Request) (string, error) {

@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS skill_categories(
   PRIMARY KEY(skill_id, category_id));
 CREATE TABLE IF NOT EXISTS account(
   id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, salt BLOB NOT NULL, hash BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS tokens(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  hash BLOB NOT NULL UNIQUE, created_at TEXT NOT NULL, last_used TEXT);
 -- Le versioni non si riscrivono mai.
 CREATE TRIGGER IF NOT EXISTS versions_immutable BEFORE UPDATE ON versions
   BEGIN SELECT RAISE(ABORT, 'le versioni sono immutabili'); END;
@@ -489,4 +492,56 @@ func (s *Store) Siblings(skillID int64) ([]Skill, error) {
 		out = append(out, k)
 	}
 	return out, nil
+}
+
+// Token è l'accesso di un agente: vale per un solo gruppo.
+type Token struct {
+	ID, GroupID int64
+	Name, Group string
+	Created     time.Time
+	LastUsed    time.Time
+}
+
+// CreateToken registra l'impronta di un token; il token in chiaro non si conserva.
+func (s *Store) CreateToken(name string, groupID int64, hash []byte) error {
+	_, err := s.db.Exec(`INSERT INTO tokens(name, group_id, hash, created_at) VALUES(?,?,?,?)`,
+		name, groupID, hash, time.Now().UTC().Format(time.RFC3339))
+	return wrap(err)
+}
+
+func (s *Store) Tokens() ([]Token, error) {
+	rows, err := s.db.Query(`SELECT t.id, t.group_id, t.name, g.name, t.created_at, COALESCE(t.last_used, '')
+		FROM tokens t JOIN groups g ON g.id=t.group_id ORDER BY g.name, t.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Token
+	for rows.Next() {
+		var t Token
+		var c, l string
+		if err := rows.Scan(&t.ID, &t.GroupID, &t.Name, &t.Group, &c, &l); err != nil {
+			return nil, err
+		}
+		t.Created, _ = time.Parse(time.RFC3339, c)
+		t.LastUsed, _ = time.Parse(time.RFC3339, l)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteToken(id int64) error {
+	return affected(s.db.Exec(`DELETE FROM tokens WHERE id=?`, id))
+}
+
+// TokenByHash trova il token e ne segna l'ultimo uso.
+func (s *Store) TokenByHash(hash []byte) (Token, error) {
+	var t Token
+	err := s.db.QueryRow(`SELECT t.id, t.group_id, t.name, g.name FROM tokens t JOIN groups g ON g.id=t.group_id
+		WHERE t.hash=?`, hash).Scan(&t.ID, &t.GroupID, &t.Name, &t.Group)
+	if err != nil {
+		return t, wrap(err)
+	}
+	s.db.Exec(`UPDATE tokens SET last_used=? WHERE id=?`, time.Now().UTC().Format(time.RFC3339), t.ID)
+	return t, nil
 }

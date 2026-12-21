@@ -3,6 +3,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -349,5 +350,87 @@ func TestCopiesBulkAndRevert(t *testing.T) {
 	}
 	if res, _ := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(srv.URL + "/palette.json"); res.StatusCode != http.StatusSeeOther {
 		t.Fatal("palette senza accesso:", res.StatusCode)
+	}
+}
+
+func TestMCP(t *testing.T) {
+	st, srv, c, csrf := setup(t)
+	post(t, c, srv.URL+"/groups", url.Values{"csrf": {csrf}, "name": {"uno"}})
+	post(t, c, srv.URL+"/groups", url.Values{"csrf": {csrf}, "name": {"due"}})
+	groups, _ := st.Groups() // due, uno
+	_, body := post(t, c, srv.URL+"/tokens", url.Values{"csrf": {csrf}, "name": {"agente"}, "group": {itoa(groups[1].ID)}})
+	m := regexp.MustCompile(`value="(sv_[^"]+)"`).FindSubmatch([]byte(body))
+	if m == nil {
+		t.Fatalf("token non mostrato: %s", body)
+	}
+	tok := string(m[1])
+	if res, _ := c.Get(srv.URL + "/account"); strings.Contains(func() string { b, _ := io.ReadAll(res.Body); return string(b) }(), tok) {
+		t.Fatal("il token deve comparire una sola volta")
+	}
+	call := func(token, method string, params any) (int, string) {
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+		req, _ := http.NewRequest("POST", srv.URL+"/mcp", strings.NewReader(string(b)))
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		r, err := http.DefaultClient.Do(req) // senza cookie: conta solo il token
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := io.ReadAll(r.Body)
+		return r.StatusCode, string(out)
+	}
+	tool := func(name string, args any) string {
+		_, out := call(tok, "tools/call", map[string]any{"name": name, "arguments": args})
+		return out
+	}
+	if code, _ := call("", "tools/list", nil); code != 401 {
+		t.Fatal("senza token:", code)
+	}
+	if code, _ := call("sv_sbagliato", "tools/list", nil); code != 401 {
+		t.Fatal("token errato:", code)
+	}
+	if _, out := call(tok, "tools/list", nil); !strings.Contains(out, "save_skill") {
+		t.Fatal(out)
+	}
+	md := "---\nname: x\ndescription: prova\n---\ncorpo\n"
+	if out := tool("save_skill", map[string]any{"name": "x", "files": map[string]string{"SKILL.md": md}}); !strings.Contains(out, "creata") {
+		t.Fatal(out)
+	}
+	if out := tool("save_skill", map[string]any{"name": "x", "files": map[string]string{"SKILL.md": md}}); !strings.Contains(out, `"isError":true`) {
+		t.Fatal("senza modifiche dovrebbe fallire:", out)
+	}
+	if out := tool("save_skill", map[string]any{"name": "x", "files": map[string]string{"extra.md": "altro"}, "note": "aggiunto"}); !strings.Contains(out, "v2") {
+		t.Fatal(out)
+	}
+	if out := tool("save_skill", map[string]any{"name": "y", "files": map[string]string{"../fuga": "no"}}); !strings.Contains(out, `"isError":true`) {
+		t.Fatal("percorso non valido accettato:", out)
+	}
+	if out := tool("read_skill", map[string]any{"name": "X"}); !strings.Contains(out, "extra.md") || !strings.Contains(out, "corpo") {
+		t.Fatal(out)
+	}
+	if out := tool("read_skill", map[string]any{"name": "x", "version": 1}); strings.Contains(out, "extra.md") {
+		t.Fatal("la v1 non ha extra.md:", out)
+	}
+	if out := tool("list_skills", map[string]any{}); !strings.Contains(out, "prova") {
+		t.Fatal(out)
+	}
+	if out := tool("list_versions", map[string]any{"name": "x"}); !strings.Contains(out, "aggiunto") || !strings.Contains(out, "mcp: agente") {
+		t.Fatal(out)
+	}
+	// Il token vale solo per il suo gruppo.
+	other, _ := st.Skills(store.Filter{Group: groups[0].ID})
+	if len(other) != 0 {
+		t.Fatal("scritto nel gruppo sbagliato")
+	}
+	st.CreateSkill(groups[0].ID, "segreta", "n", "manuale", store.Files{"SKILL.md": []byte(md)})
+	if out := tool("read_skill", map[string]any{"name": "segreta"}); !strings.Contains(out, `"isError":true`) {
+		t.Fatal("lettura di un altro gruppo:", out)
+	}
+	// Revoca.
+	toks, _ := st.Tokens()
+	post(t, c, srv.URL+"/tokens/"+itoa(toks[0].ID)+"/delete", url.Values{"csrf": {csrf}})
+	if code, _ := call(tok, "tools/list", nil); code != 401 {
+		t.Fatal("token revocato ancora valido:", code)
 	}
 }

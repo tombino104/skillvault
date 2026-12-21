@@ -27,6 +27,7 @@
 - Cronologia con «cosa è cambiato» e «ripristina come nuova versione».
 - Temi automatico, chiaro, scuro, Nord e Solarized; cinque colori; testo dell'editor regolabile.
 - Colonne ridimensionabili, vista pensata per il telefono, trascina un file per importarlo.
+- Server MCP per gli agenti: vedi sotto.
 - Scorciatoie: `Ctrl/Cmd+K` ricerca rapida, `Ctrl/Cmd+S` salva, `/` cerca nell'elenco.
 - Un account con nome utente e cambio password.
 - Un solo binario, SQLite, nessuna chiamata verso l'esterno.
@@ -82,3 +83,19 @@ SKILLVAULT_PASSWORD=password-di-prova SKILLVAULT_DATA=./data go run .
 ```
 
 Le librerie in `internal/web/static/lib` (htmx, CodeMirror) mantengono le proprie licenze.
+
+## Server MCP
+
+Gli agenti AI possono leggere, cercare e salvare skill collegandosi a `http://<indirizzo-di-skillvault>/mcp` (protocollo MCP su HTTP, `Authorization: Bearer <token>`).
+
+1. In **Account → Accesso per gli agenti** crea un token per l'agente, legato a **un solo gruppo**. Il token si vede una volta sola; revocarlo è immediato.
+2. Strumenti: `list_skills`, `read_skill`, `list_versions`, `save_skill`.
+3. `save_skill` crea la skill o ne salva una **nuova versione** (le precedenti restano e si ripristinano dall'interfaccia); non c'è modo di cancellare né di uscire dal proprio gruppo. Le versioni salvate dagli agenti riportano `mcp: <nome token>` come origine.
+
+Esempio per un client che accetta un URL e un'intestazione:
+
+```json
+{ "mcpServers": { "skillvault": { "url": "http://umbrel.local:8491/mcp", "headers": { "Authorization": "Bearer sv_..." } } } }
+```
+
+Il server MCP non scrive dentro Hermes: aggiorna il magazzino, da cui poi esporti o copi.

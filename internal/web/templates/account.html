@@ -18,6 +18,20 @@
   </form>
   <h2>Se dimentichi la password</h2>
   <p class="empty">Riavvia l'app con <code>SKILLVAULT_RESET_ACCOUNT=1</code> insieme a <code>SKILLVAULT_USER</code> e <code>SKILLVAULT_PASSWORD</code>; poi togli la prima variabile. Le skill non si toccano.</p>
+  <h2>Accesso per gli agenti (MCP)</h2>
+  <p class="empty">Gli agenti AI possono leggere, cercare e salvare nuove versioni delle skill di <em>un</em> gruppo, collegandosi a <code>{{.MCP}}</code> con un token. Non possono cancellare né vedere altri gruppi. Ogni salvataggio crea una nuova versione.</p>
+  {{if .Fresh}}<div class="stack"><strong>Copia il token adesso, non verrà più mostrato:</strong><input readonly value="{{.Fresh}}" onclick="this.select()"></div>{{end}}
+  {{range .Tokens}}<form method="post" action="/tokens/{{.ID}}/delete" data-confirm="Revocare il token «{{.Name}}»? L'agente perderà l'accesso." class="row">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <span><strong>{{.Name}}</strong> · gruppo {{.Group}} · {{if .LastUsed.IsZero}}mai usato{{else}}usato {{ago .LastUsed}}{{end}}</span>
+    <button class="danger">Revoca</button>
+  </form>{{end}}
+  {{if .Groups}}<form method="post" action="/tokens" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Nome del token <input name="name" required maxlength="80" placeholder="es. Hermes ricercatore"></label>
+    <label>Gruppo <select name="group">{{range .Groups}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+    <button class="primary">Crea token</button>
+  </form>{{else}}<p class="empty">Crea prima un gruppo.</p>{{end}}
 </div>
 </body>
 </html>
