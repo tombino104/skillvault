@@ -4,19 +4,31 @@
   <span class="grow"></span>
   <a class="button" href="{{.URL "view" ""}}">{{template "i-list"}}Elenco</a>
 </div>
-<p class="meta">Clicca una skill per modificarla, un agente o una categoria per restringere. Le linee tratteggiate uniscono le copie di una skill.</p>
+{{template "manage" .}}
+<p class="meta">Clicca una skill per modificarla, un agente o una categoria per restringere. Trascina per spostarti, rotella per lo zoom. Le linee tratteggiate uniscono le copie di una skill.</p>
 {{with .Graph}}{{if .Nodes}}
-<div class="graph">
-<svg width="{{.W}}" height="{{.H}}" viewBox="0 0 {{.W}} {{.H}}" role="group" aria-label="Grafo delle skill">
+<div class="graph" id="graph">
+<div class="gtools">
+  <button type="button" data-g="in" title="Ingrandisci">+</button>
+  <button type="button" data-g="out" title="Riduci">−</button>
+  <button type="button" data-g="fit" title="Centra e adatta">Centra</button>
+  <button type="button" data-g="one" title="Grandezza reale">100%</button>
+</div>
+<svg data-w="{{.W}}" data-h="{{.H}}" role="group" aria-label="Grafo delle skill">
+  <g id="world">
   {{range .Edges}}<path class="edge c{{.Color}}{{if .Copy}} copy{{end}}" d="{{.D}}"/>{{end}}
-  {{range .Nodes}}<a href="{{.URL}}" class="gnode {{.Kind}} c{{.Color}}">
+  {{range .Cols}}<text class="col" x="{{.X}}" y="24">{{.Title}}</text>{{end}}
+  {{range .Nodes}}<a href="{{.URL}}" class="gnode {{.Kind}} c{{.Color}}{{if .Empty}} empty-node{{end}}">
     <title>{{.Full}}</title>
     <svg x="{{.X}}" y="{{.Y}}" width="210" height="34">
-      <rect x="1" y="1" width="208" height="32" rx="9"/>
-      <text x="12" y="22">{{.Label}}</text>
-      {{if .Sub}}<text class="sub" x="198" y="22" text-anchor="end">{{.Sub}}</text>{{end}}
+      <rect x="1" y="1" width="208" height="32" rx="{{if eq .Kind "agent"}}16{{else if eq .Kind "skill"}}3{{else}}8{{end}}"/>
+      {{if eq .Kind "agent"}}<path class="gico" d="M9 13h14v11H9zM16 13V9h-4M13 17v3M19 17v3"/>
+      {{else if eq .Kind "skill"}}<path class="gico" d="M10 8h8l4 4v14H10zM18 8v4h4M13 17h6M13 21h6"/>{{end}}
+      <text x="{{if eq .Kind "category"}}12{{else}}32{{end}}" y="22">{{.Label}}</text>
+      {{if .Sub}}<text class="sub" x="196" y="22" text-anchor="end">{{.Sub}}</text>{{end}}
     </svg>
   </a>{{end}}
+  </g>
 </svg>
 </div>
 {{else}}<p class="empty">Qui non c'è ancora niente da disegnare.</p>{{end}}{{end}}

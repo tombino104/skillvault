@@ -45,6 +45,7 @@ DROP TABLE IF EXISTS tokens;
 CREATE TABLE IF NOT EXISTS mcp_tokens(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL,
   hash BLOB NOT NULL UNIQUE, created_at TEXT NOT NULL, last_used TEXT);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Le versioni non si riscrivono mai.
 CREATE TRIGGER IF NOT EXISTS versions_immutable BEFORE UPDATE ON versions
   BEGIN SELECT RAISE(ABORT, 'le versioni sono immutabili'); END;
@@ -103,7 +104,7 @@ type Filter struct {
 type Files map[string][]byte
 
 func Open(path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=temp_store(2)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -284,10 +285,10 @@ func (s *Store) Skills(f Filter) ([]Skill, error) {
 		q += ` AND g.category_id=?`
 		args = append(args, f.Category)
 	}
-	if f.Query != "" {
+	for _, word := range strings.Fields(f.Query) {
 		q += ` AND (instr(lower(k.name), lower(?))>0 OR EXISTS(SELECT 1 FROM files
 			WHERE version_id=k.active_version_id AND instr(lower(CAST(content AS TEXT)), lower(?))>0))`
-		args = append(args, f.Query, f.Query)
+		args = append(args, word, word)
 	}
 	order := ` ORDER BY k.name, g.name`
 	if f.Recent {

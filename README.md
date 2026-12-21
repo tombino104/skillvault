@@ -84,11 +84,15 @@ SKILLVAULT_PASSWORD=password-di-prova SKILLVAULT_DATA=./data go run .
 
 Le librerie in `internal/web/static/lib` (htmx, CodeMirror) mantengono le proprie licenze.
 
+## Backup
+
+Il database si copia da solo in `backups/` dentro la cartella dati (di norma ogni giorno, 14 copie). Da **Impostazioni → Archivio e backup** cambi la frequenza, fai una copia, la scarichi o la ripristini. Le copie stanno sullo stesso disco: scaricane una ogni tanto.
+
 ## Server MCP
 
 Serve in fase di configurazione: un agente AI scrive e organizza le skill per te, collegandosi a `http://<indirizzo-di-skillvault>/mcp` (protocollo MCP su HTTP, `Authorization: Bearer <token>`). Non è il canale con cui gli agenti usano le skill.
 
-1. In **Account → Configurazione tramite agente** crea un token. Si vede una volta sola e dà accesso a tutte le skill: revocalo quando hai finito.
+1. In **Impostazioni → Configurazione tramite agente** crea un token. Si vede una volta sola e dà accesso a tutte le skill: revocalo quando hai finito.
 2. Strumenti:
    - agenti: `list_agents`, `create_agent`, `rename_agent`, `delete_agent` (solo se senza skill);
    - categorie (raggruppano gli agenti): `list_categories`, `create_category`, `delete_category`, `set_agent_category`;

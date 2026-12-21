@@ -15,6 +15,7 @@ function esc(s) {
 
 function fmt(s) {
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
   s = s.replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=$|[\s).,;:!?])/g, "$1<em>$2</em>");
   return s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/|#)[^\s)]*)\)/g,
     (_, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
@@ -25,6 +26,42 @@ function inline(s) {
 }
 
 const LIST = /^\s*([-*+]|\d+\.)\s+/;
+const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/; // riga sotto l'intestazione di una tabella
+
+// cells divide una riga di tabella; le barre dentro `codice` o con \\ non separano.
+function cells(line) {
+  const out = line.trim().replace(/^\|/, "").replace(/\|$/, "").match(/(?:`[^`]*`|\\\||[^|])*(\||$)/g) || [];
+  if (out.length > 1 && out[out.length - 1] === "") out.pop();
+  return out.map((c) => c.replace(/\|$/, "").replace(/\\\|/g, "|").trim());
+}
+
+const isTable = (lines, i) => lines[i].includes("|") && i + 1 < lines.length && lines[i + 1].includes("-") && RULE.test(lines[i + 1]);
+
+function table(head, rule, rows) {
+  const align = cells(rule).map((c) => (c.endsWith(":") ? (c.startsWith(":") ? "center" : "right") : ""));
+  const row = (list, tag) => `<tr>${align.map((a, n) => `<${tag}${a ? ` class="${a}"` : ""}>${inline(list[n] || "")}</${tag}>`).join("")}</tr>`;
+  return `<div class="tablewrap"><table><thead>${row(cells(head), "th")}</thead><tbody>${rows.map((r) => row(cells(r), "td")).join("")}</tbody></table></div>`;
+}
+
+// list costruisce elenchi annidati in base al rientro.
+function list(items) {
+  let html = "";
+  const open = []; // livelli aperti: rientro e tipo
+  for (const { depth, tag, text } of items) {
+    while (open.length && depth < open[open.length - 1].depth) html += `</li></${open.pop().tag}>`;
+    const top = open[open.length - 1];
+    if (!top || depth > top.depth) {
+      html += `<${tag}>`;
+      open.push({ depth, tag });
+    } else html += "</li>";
+    const task = text.match(/^\[([ xX])\]\s+(.*)$/);
+    html += task
+      ? `<li class="task"><input type="checkbox" disabled${task[1] === " " ? "" : " checked"}> ${inline(task[2])}`
+      : `<li>${inline(text)}`;
+  }
+  while (open.length) html += `</li></${open.pop().tag}>`;
+  return html;
+}
 
 function renderMarkdown(src) {
   src = src.replace(/\r\n/g, "\n");
@@ -44,9 +81,9 @@ function renderMarkdown(src) {
   while (i < lines.length) {
     const l = lines[i];
     let h;
-    if (/^```/.test(l)) {
+    if (/^\s*```/.test(l)) {
       const buf = [];
-      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) buf.push(lines[i]);
       i++;
       out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`);
     } else if ((h = l.match(/^(#{1,6})\s+(.*)$/))) {
@@ -59,17 +96,33 @@ function renderMarkdown(src) {
       const buf = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
       out.push(`<blockquote>${inline(buf.join(" "))}</blockquote>`);
+    } else if (isTable(lines, i)) {
+      const rows = [];
+      let j = i + 2;
+      while (j < lines.length && lines[j].trim() && lines[j].includes("|")) rows.push(lines[j++]);
+      out.push(table(l, lines[i + 1], rows));
+      i = j;
     } else if (LIST.test(l)) {
-      const ord = /^\s*\d+\./.test(l);
       const items = [];
-      while (i < lines.length && LIST.test(lines[i])) items.push(lines[i++].replace(LIST, ""));
-      const tag = ord ? "ol" : "ul";
-      out.push(`<${tag}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${tag}>`);
+      while (i < lines.length) {
+        const line = lines[i];
+        if (LIST.test(line)) {
+          items.push({
+            depth: line.match(/^\s*/)[0].replace(/\t/g, "    ").length,
+            tag: /^\s*\d+\./.test(line) ? "ol" : "ul",
+            text: line.replace(LIST, ""),
+          });
+        } else if (items.length && /^\s+\S/.test(line) && !/^\s*```/.test(line)) {
+          items[items.length - 1].text += " " + line.trim(); // continua la voce
+        } else break;
+        i++;
+      }
+      out.push(list(items));
     } else if (!l.trim()) {
       i++;
     } else {
       const buf = [];
-      while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|>)/.test(lines[i]) && !LIST.test(lines[i])) {
+      while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|>)/.test(lines[i]) && !LIST.test(lines[i]) && !(buf.length && isTable(lines, i))) {
         buf.push(lines[i++]);
       }
       if (!buf.length) buf.push(lines[i++]);
@@ -324,7 +377,8 @@ const ACTIONS = [
   { K: "azione", L: "Nuova skill", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("+ Nuova skill")); if (d) { d.open = true; $("input", d)?.focus(); } } },
   { K: "azione", L: "Importa un file", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("Importa")); if (d) { d.open = true; } } },
   { K: "azione", L: "Cestino", U: "/?trash=1" },
-  { K: "azione", L: "Account", U: "/account" },
+  { K: "azione", L: "Impostazioni", U: "/account" },
+  { K: "azione", L: "Vista a grafo", U: "/?view=graph" },
   { K: "tema", L: "Tema automatico", run: () => setLook("theme", "auto") },
   { K: "tema", L: "Tema chiaro", run: () => setLook("theme", "light") },
   { K: "tema", L: "Tema scuro", run: () => setLook("theme", "dark") },
@@ -338,6 +392,8 @@ function paletteRender() {
     const hay = `${it.L} ${it.S || ""} ${it.K}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   }).slice(0, 40);
+  const q = palQ.value.trim();
+  if (q) palShown.push({ K: "ricerca", L: `Cerca «${q}» dentro le skill`, U: "/?q=" + encodeURIComponent(q) });
   palSel = Math.min(palSel, Math.max(0, palShown.length - 1));
   palList.replaceChildren(...palShown.map((it, i) => {
     const li = document.createElement("li");
@@ -487,6 +543,124 @@ try {
     back.hidden = false;
   }
 } catch { /* senza memoria di sessione resta il tasto indietro del browser */ }
+
+// ---------- Trascina un agente in un'altra categoria ----------
+
+const move = $("#move");
+if (move) {
+  let agent = null;
+  const clear = () => $$(".folder.over").forEach((f) => f.classList.remove("over"));
+  $$("[data-agent]").forEach((a) => {
+    a.addEventListener("dragstart", (e) => {
+      agent = a;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", a.dataset.agent);
+    });
+    a.addEventListener("dragend", () => { agent = null; clear(); });
+  });
+  $$("details.folder").forEach((f) => {
+    const other = () => agent && !f.contains(agent);
+    f.addEventListener("dragover", (e) => {
+      if (!other()) return;
+      e.preventDefault();
+      if (!f.classList.contains("over")) { clear(); f.classList.add("over"); }
+    });
+    f.addEventListener("drop", (e) => {
+      if (!other()) return;
+      e.preventDefault();
+      move.action = `/groups/${agent.dataset.agent}/category`;
+      move.elements.category.value = f.dataset.folder;
+      move.requestSubmit();
+    });
+  });
+}
+
+// ---------- Grafo: trascina, zoom, centra ----------
+
+const gbox = $("#graph");
+if (gbox) {
+  const svg = $("svg", gbox);
+  const world = $("#world");
+  const W = +svg.dataset.w, H = +svg.dataset.h;
+  const key = "sv-view" + location.search;
+  let v = { x: 0, y: 0, k: 1 };
+  const draw = () => {
+    world.setAttribute("transform", `translate(${v.x} ${v.y}) scale(${v.k})`);
+    try { sessionStorage.setItem(key, JSON.stringify(v)); } catch { /* pazienza */ }
+  };
+  const clamp = (k) => Math.min(3, Math.max(0.2, k));
+  const zoom = (factor, cx, cy) => {
+    const k = clamp(v.k * factor);
+    v.x = cx - ((cx - v.x) * k) / v.k;
+    v.y = cy - ((cy - v.y) * k) / v.k;
+    v.k = k;
+    draw();
+  };
+  const fit = (max) => {
+    const r = svg.getBoundingClientRect();
+    v.k = clamp(Math.min(max, r.width / W, r.height / H));
+    v.x = (r.width - W * v.k) / 2;
+    v.y = Math.max(0, (r.height - H * v.k) / 2);
+    draw();
+  };
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(key)); } catch { saved = null; }
+  if (saved) { v = saved; draw(); }
+  else {
+    // All'apertura si adatta alla larghezza, senza rimpicciolire sotto il leggibile.
+    const r = svg.getBoundingClientRect();
+    v.k = Math.max(0.7, Math.min(1, r.width / W));
+    v.x = Math.max(0, (r.width - W * v.k) / 2);
+    draw();
+  }
+  gbox.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-g]");
+    if (!b) return;
+    const r = svg.getBoundingClientRect();
+    if (b.dataset.g === "in") zoom(1.25, r.width / 2, r.height / 2);
+    else if (b.dataset.g === "out") zoom(0.8, r.width / 2, r.height / 2);
+    else if (b.dataset.g === "fit") fit(1.5);
+    else zoom(1 / v.k, r.width / 2, r.height / 2);
+  });
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  const pointers = new Map();
+  let moved = 0;
+  svg.addEventListener("pointerdown", (e) => {
+    if (!pointers.size) moved = 0;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  svg.addEventListener("pointermove", (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    const other = [...pointers].find(([id]) => id !== e.pointerId)?.[1];
+    if (other) { // due dita: pizzica
+      const r = svg.getBoundingClientRect();
+      const before = Math.hypot(p.x - other.x, p.y - other.y);
+      const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      if (before) zoom(after / before, (other.x + e.clientX) / 2 - r.left, (other.y + e.clientY) / 2 - r.top);
+    } else {
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 4) {
+        svg.setPointerCapture(e.pointerId);
+        v.x += dx;
+        v.y += dy;
+        draw();
+      }
+    }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  const up = (e) => pointers.delete(e.pointerId);
+  svg.addEventListener("pointerup", up);
+  svg.addEventListener("pointercancel", up);
+  // Dopo un trascinamento il rilascio non deve aprire il nodo.
+  svg.addEventListener("click", (e) => { if (moved > 4) { e.preventDefault(); moved = 0; } }, true);
+  svg.addEventListener("dragstart", (e) => e.preventDefault());
+}
 
 // ---------- Menu sul telefono ----------
 

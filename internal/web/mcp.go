@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -83,7 +84,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			"protocolVersion": mcpVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "skillvault", "version": "1"},
-			"instructions":    "Magazzino delle skill, per scriverle e organizzarle (non per eseguirle). Ogni agente ha il proprio insieme di skill: usa list_agents per conoscerli. Ogni salvataggio crea una nuova versione. Il file principale di una skill è SKILL.md, con intestazione YAML (name, description). Prima di eliminare qualcosa chiedi conferma all'utente.",
+			"instructions":    "Magazzino delle skill, per scriverle e organizzarle (non per eseguirle). Ogni agente ha il proprio insieme di skill: usa list_agents per conoscerli. Ogni salvataggio crea una nuova versione. Il file principale di una skill è SKILL.md, con intestazione YAML (name, description). Scrivi UNA skill per argomento, ciascuna con il proprio nome: mai il nome dell'agente e mai più skill come file di una sola. Regole di Hermes: name al massimo 64 caratteri, solo minuscole, numeri, punto, trattino e _; description in una frase, meglio entro 60 caratteri (massimo 1024); SKILL.md massimo 100000 caratteri; file di supporto solo in references/, templates/, scripts/, assets/. Prima di eliminare qualcosa chiedi conferma all'utente.",
 		}, nil)
 	case "ping":
 		reply(w, req.ID, map[string]any{}, nil)
@@ -441,11 +442,18 @@ func (s *Server) saveSkill(t store.Token, agent, rawName string, changed map[str
 	if err := skill.Validate(files); err != nil {
 		return "", err
 	}
+	if isNew && skill.Slug(name) != name {
+		return "", fmt.Errorf("nome non valido per Hermes: usa «%s»", skill.Slug(name))
+	}
+	warn := ""
+	if w := skill.Warnings(cmp.Or(k.Name, name), files); len(w) > 0 {
+		warn = "\nDa controllare:\n- " + strings.Join(w, "\n- ")
+	}
 	if isNew {
 		if _, err := s.st.CreateSkill(g.ID, name, note, source, files); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Skill «%s» creata in %s (v1).", name, g.Name), nil
+		return fmt.Sprintf("Skill «%s» creata in %s (v1).", name, g.Name) + warn, nil
 	}
 	if skill.Same(old, files) {
 		return "", store.ErrUnchanged
@@ -457,5 +465,5 @@ func (s *Server) saveSkill(t store.Token, agent, rawName string, changed map[str
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Nuova versione di «%s» salvata (v%d).", k.Name, vs[0].Number), nil
+	return fmt.Sprintf("Nuova versione di «%s» salvata (v%d).", k.Name, vs[0].Number) + warn, nil
 }

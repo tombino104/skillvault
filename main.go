@@ -59,6 +59,7 @@ func main() {
 		Password:     os.Getenv("SKILLVAULT_PASSWORD"),
 		SecureCookie: os.Getenv("SKILLVAULT_SECURE_COOKIE") == "1",
 		ResetAccount: os.Getenv("SKILLVAULT_RESET_ACCOUNT") == "1",
+		BackupDir:    filepath.Join(dir, "backups"),
 	})
 	if err != nil {
 		log.Fatal(err)

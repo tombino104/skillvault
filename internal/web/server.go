@@ -36,6 +36,8 @@ type Server struct {
 	auth *auth
 	tpl  *template.Template
 
+	backupDir string
+
 	mu    sync.Mutex
 	fresh map[string]string // token appena creato, mostrato una sola volta (chiave: sessione)
 }
@@ -44,7 +46,8 @@ type Server struct {
 type Options struct {
 	User, Password string
 	SecureCookie   bool
-	ResetAccount   bool // sostituisce l'account esistente con User e Password
+	ResetAccount   bool   // sostituisce l'account esistente con User e Password
+	BackupDir      string // vuoto = niente backup
 }
 
 func ago(t time.Time) string {
@@ -104,6 +107,11 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	mux.HandleFunc("POST /mcp", s.mcp)
 	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "usa POST", http.StatusMethodNotAllowed) })
 
+	s.backupDir = o.BackupDir
+	if s.backupDir != "" {
+		go s.backupLoop()
+	}
+	mux.Handle("GET /backups/{name}", s.private(s.downloadBackup))
 	mux.Handle("GET /{$}", s.private(s.index))
 	mux.Handle("GET /account", s.private(s.accountPage))
 	mux.Handle("GET /palette.json", s.private(s.palette))
@@ -133,6 +141,10 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		"POST /skills/{id}/pull":        {s.pull, "pulled"},
 		"POST /skills/{id}/revert":      {s.revert, "reverted"},
 		"POST /bulk":                    {s.bulk, "bulk"},
+		"POST /backups":                 {s.createBackup, "backup"},
+		"POST /backups/settings":        {s.backupSettings, "settings"},
+		"POST /backups/{name}/restore":  {s.restoreBackup, "restored-backup"},
+		"POST /fix":                     {s.applyFixes, "fixed"},
 	} {
 		mux.Handle(pattern, s.private(s.post(h.do, h.msg)))
 	}
@@ -151,10 +163,18 @@ var messages = map[string]string{
 	"token":        "Token creato: copialo ora, non verrà più mostrato.", "token-deleted": "Token revocato.",
 	"pulled":   "Nuova versione presa dall'altra copia.",
 	"reverted": "Versione ripristinata come nuova.",
+	"backup":   "Backup fatto.", "settings": "Impostazioni salvate.", "restored-backup": "Backup ripristinato.",
 }
 
 // message è il testo di conferma mostrato dopo un'azione.
 func message(q url.Values) string {
+	if q.Get("ok") == "fixed" {
+		m := fmt.Sprintf("Sistemate %d skill.", num(q.Get("n")))
+		if n := num(q.Get("skip")); n > 0 {
+			m += fmt.Sprintf(" %d saltate perché un nome era già preso.", n)
+		}
+		return m
+	}
 	if q.Get("ok") != "bulk" {
 		return messages[q.Get("ok")]
 	}
@@ -287,11 +307,19 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session
 			fresh := s.fresh[ses.csrf]
 			delete(s.fresh, ses.csrf)
 			s.mu.Unlock()
+			fixes, err := s.fixes()
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
 			s.render(w, http.StatusOK, "account.html", struct {
 				CSRF, User, Msg, Fresh, MCP string
 				Undo                        int64
 				Tokens                      []store.Token
-			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, toks})
+				Backups                     []backup
+				Every, Keep                 int
+				Fixes                       []fix
+			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, toks, s.backups(), s.every(), s.keep(), fixes})
 			return
 		}
 	}
@@ -359,10 +387,12 @@ type page struct {
 	Detail     *detail
 	Graphing   bool // vista a grafo al posto di elenco e scheda
 	Graph      *graph
+	Hits       map[int64]string // dove la ricerca ha trovato il testo
 }
 
 type detail struct {
 	store.Skill
+	Warnings     []string
 	Versions     []store.Version
 	Rows         []row
 	Version      store.Version // versione mostrata
@@ -410,9 +440,32 @@ func (p *page) organize() {
 			rest.Count += g.Count
 		}
 	}
-	if len(rest.Agents) > 0 {
+	if len(rest.Agents) > 0 || len(p.Categories) > 0 {
 		p.Folders = append(p.Folders, rest)
 	}
+}
+
+// hit dà il primo punto del testo che contiene una delle parole cercate.
+func hit(files store.Files, query string) string {
+	words := strings.Fields(strings.ToLower(query))
+	for _, p := range skill.Paths(files) {
+		if !skill.IsText(files[p]) {
+			continue
+		}
+		for _, line := range strings.Split(string(files[p]), "\n") {
+			low := strings.ToLower(line)
+			for _, w := range words {
+				if i := strings.Index(low, w); i >= 0 {
+					r := []rune(strings.TrimSpace(line))
+					from := max(0, utf8.RuneCountInString(low[:i])-30)
+					from = min(from, len(r))
+					to := min(len(r), from+90)
+					return p + ": " + string(r[from:to])
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // row è una riga della cronologia.
@@ -500,6 +553,17 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 		s.fail(w, err)
 		return
 	}
+	if p.Filter.Query != "" {
+		p.Hits = map[int64]string{}
+		for _, k := range p.Skills {
+			files, err := s.st.Files(k.ID, k.ActiveID)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			p.Hits[k.ID] = hit(files, p.Filter.Query)
+		}
+	}
 	id := num(q.Get("s"))
 	if q.Get("view") == "graph" && id == 0 && !p.Filter.Deleted {
 		p.Graphing = true
@@ -544,6 +608,9 @@ func (s *Server) detail(id int64, q url.Values) (*detail, error) {
 		return nil, err
 	}
 	d.Paths = skill.Paths(files)
+	if !k.Deleted {
+		d.Warnings = skill.Warnings(k.Name, files)
+	}
 	d.File = q.Get("f")
 	if _, ok := files[d.File]; !ok {
 		d.File = skill.Main
@@ -676,7 +743,7 @@ func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request) (string,
 }
 
 func (s *Server) createSkill(w http.ResponseWriter, r *http.Request) (string, error) {
-	name, err := cleanName(r.PostFormValue("name"))
+	name, err := cleanName(skill.Slug(r.PostFormValue("name")))
 	if err != nil {
 		return "", err
 	}

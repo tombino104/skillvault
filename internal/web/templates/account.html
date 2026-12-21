@@ -3,34 +3,104 @@
 {{template "header" .}}
 {{template "palette"}}
 {{template "toast" .}}
-<div class="narrow">
+<div class="settings">
   <p><a href="/">← Torna alle skill</a></p>
-  <h1>Account</h1>
-  <p class="empty">Cambia il nome utente, la password o entrambi. Serve sempre la password attuale. Dopo il cambio le altre sessioni aperte vengono chiuse.</p>
-  <form method="post" action="/account" class="stack">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Nome utente <input name="name" value="{{.User}}" required maxlength="80" autocomplete="username"></label>
-    <label>Password attuale <input type="password" name="current" required autocomplete="current-password"></label>
-    <label>Nuova password <small>(lascia vuoto per non cambiarla; almeno 8 caratteri)</small>
-      <input type="password" name="new" minlength="8" autocomplete="new-password"></label>
-    <label>Ripeti la nuova password <input type="password" name="confirm" autocomplete="new-password"></label>
-    <button class="primary">Salva</button>
-  </form>
-  <h2>Se dimentichi la password</h2>
-  <p class="empty">Riavvia l'app con <code>SKILLVAULT_RESET_ACCOUNT=1</code> insieme a <code>SKILLVAULT_USER</code> e <code>SKILLVAULT_PASSWORD</code>; poi togli la prima variabile. Le skill non si toccano.</p>
-  <h2>Configurazione tramite agente (MCP)</h2>
-  <p class="empty">Un agente AI può scrivere e organizzare le skill per te, collegandosi a <code>{{.MCP}}</code> con un token. Il token dà accesso a tutti gli agenti, le categorie e le skill, ma non all'account: revocalo quando hai finito. Le skill eliminate finiscono nel cestino.</p>
-  {{if .Fresh}}<div class="stack"><strong>Copia il token adesso, non verrà più mostrato:</strong><input readonly value="{{.Fresh}}" onclick="this.select()"></div>{{end}}
-  {{range .Tokens}}<form method="post" action="/tokens/{{.ID}}/delete" data-confirm="Revocare il token «{{.Name}}»? L'agente perderà l'accesso." class="row">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <span><strong>{{.Name}}</strong> · {{if .LastUsed.IsZero}}mai usato{{else}}usato {{ago .LastUsed}}{{end}}</span>
-    <button class="danger">Revoca</button>
-  </form>{{end}}
-  <form method="post" action="/tokens" class="stack">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Nome del token <input name="name" required maxlength="80" placeholder="es. configurazione"></label>
-    <button class="primary">Crea token</button>
-  </form>
+  <h1>Impostazioni</h1>
+  <nav class="jump"><a href="#look">Aspetto</a><a href="#backup">Backup</a><a href="#fix">Manutenzione</a><a href="#mcp">Agenti AI</a><a href="#me">Account</a></nav>
+
+  <section class="card" id="look">
+    <h2>Aspetto</h2>
+    <p class="empty">Vale per questo browser.</p>
+    <p>Tema</p>
+    <div class="seg">
+      <button type="button" data-theme-set="auto">Auto</button>
+      <button type="button" data-theme-set="light">Chiaro</button>
+      <button type="button" data-theme-set="dark">Scuro</button>
+      <button type="button" data-theme-set="nord">Nord</button>
+      <button type="button" data-theme-set="solarized">Solarized</button>
+    </div>
+    <p>Colore</p>
+    <div class="swatches">
+      <button type="button" data-accent-set="blue" style="--c:#7aa2f7" aria-label="Blu"></button>
+      <button type="button" data-accent-set="green" style="--c:#6fbf73" aria-label="Verde"></button>
+      <button type="button" data-accent-set="violet" style="--c:#b392f0" aria-label="Viola"></button>
+      <button type="button" data-accent-set="orange" style="--c:#f0a35e" aria-label="Arancio"></button>
+      <button type="button" data-accent-set="pink" style="--c:#f2778f" aria-label="Rosa"></button>
+    </div>
+    <p>Testo dell'editor</p>
+    <div class="seg">
+      <button type="button" data-size-set="small">Piccolo</button>
+      <button type="button" data-size-set="medium">Medio</button>
+      <button type="button" data-size-set="large">Grande</button>
+    </div>
+  </section>
+
+  <section class="card" id="backup">
+    <h2>Archivio e backup</h2>
+    <p class="empty">Tutto sta in un unico database. Ogni salvataggio di una skill crea una versione e le vecchie restano; le skill eliminate vanno nel <a href="/?trash=1">cestino</a>. I backup sono copie dell'intero database, nella stessa cartella dell'app: per proteggerti da un guasto del disco scaricane una ogni tanto, o includi l'app nel backup di Umbrel.</p>
+    <form method="post" action="/backups/settings" class="inline">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Automatico <select name="every">
+        <option value="0" {{if eq .Every 0}}selected{{end}}>mai</option>
+        <option value="6" {{if eq .Every 6}}selected{{end}}>ogni 6 ore</option>
+        <option value="24" {{if eq .Every 24}}selected{{end}}>ogni giorno</option>
+        <option value="168" {{if eq .Every 168}}selected{{end}}>ogni settimana</option>
+      </select></label>
+      <label>Copie da tenere <input type="number" name="keep" min="1" max="100" value="{{.Keep}}" required></label>
+      <button>Salva</button>
+    </form>
+    <p class="empty">Il massimo vale separatamente per le copie automatiche, manuali e di sicurezza (fatte prima di un ripristino o di una sistemazione).</p>
+    <form method="post" action="/backups"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Fai un backup ora</button></form>
+    <table>
+      {{range .Backups}}<tr>
+        <td>{{date .When}}<br><small>{{.Kind}} · {{.Size}}</small></td>
+        <td class="acts">
+          <a href="/backups/{{.Name}}">scarica</a>
+          <form method="post" action="/backups/{{.Name}}/restore" data-confirm="Tornare a questo backup? Agenti, categorie e skill tornano com'erano allora. Lo stato di adesso viene salvato come copia di sicurezza."><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Ripristina</button></form>
+        </td>
+      </tr>{{else}}<tr><td class="empty">Nessun backup.</td></tr>{{end}}
+    </table>
+  </section>
+
+  <section class="card" id="fix">
+    <h2>Manutenzione: dividi le skill impacchettate</h2>
+    {{if .Fixes}}
+    <p class="empty">Ogni file .md con un proprio <code>name</code> diventa una skill; il resto resta in «indice» e i riferimenti vengono aggiornati. La skill originale va nel cestino e prima si fa un backup.</p>
+    <ul class="bullets">{{range .Fixes}}<li>{{.Text}}</li>{{end}}</ul>
+    <form method="post" action="/fix" data-confirm="Sistemare le skill elencate?"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Dividi e sistema</button></form>
+    {{else}}<p class="empty">Niente da sistemare.</p>{{end}}
+  </section>
+
+  <section class="card" id="mcp">
+    <h2>Configurazione tramite agente (MCP)</h2>
+    <p class="empty">Un agente AI può scrivere e organizzare le skill per te, collegandosi a <code>{{.MCP}}</code> con un token. Il token dà accesso a tutti gli agenti, le categorie e le skill, ma non all'account: revocalo quando hai finito. Le skill eliminate finiscono nel cestino.</p>
+    {{if .Fresh}}<div class="stack"><strong>Copia il token adesso, non verrà più mostrato:</strong><input readonly value="{{.Fresh}}" onclick="this.select()"></div>{{end}}
+    {{range .Tokens}}<form method="post" action="/tokens/{{.ID}}/delete" data-confirm="Revocare il token «{{.Name}}»? L'agente perderà l'accesso." class="row">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <span class="grow"><strong>{{.Name}}</strong> · {{if .LastUsed.IsZero}}mai usato{{else}}usato {{ago .LastUsed}}{{end}}</span>
+      <button class="danger">Revoca</button>
+    </form>{{end}}
+    <form method="post" action="/tokens" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Nome del token <input name="name" required maxlength="80" placeholder="es. configurazione"></label>
+      <button class="primary">Crea token</button>
+    </form>
+  </section>
+
+  <section class="card" id="me">
+    <h2>Account</h2>
+    <p class="empty">Serve sempre la password attuale. Dopo il cambio le altre sessioni vengono chiuse.</p>
+    <form method="post" action="/account" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Nome utente <input name="name" value="{{.User}}" required maxlength="80" autocomplete="username"></label>
+      <label>Password attuale <input type="password" name="current" required autocomplete="current-password"></label>
+      <label>Nuova password <small>(lascia vuoto per non cambiarla; almeno 8 caratteri)</small>
+        <input type="password" name="new" minlength="8" autocomplete="new-password"></label>
+      <label>Ripeti la nuova password <input type="password" name="confirm" autocomplete="new-password"></label>
+      <button class="primary">Salva</button>
+    </form>
+    <p class="empty">Password dimenticata: riavvia l'app con <code>SKILLVAULT_RESET_ACCOUNT=1</code> insieme a <code>SKILLVAULT_USER</code> e <code>SKILLVAULT_PASSWORD</code>, poi togli la prima variabile.</p>
+  </section>
 </div>
 </body>
 </html>

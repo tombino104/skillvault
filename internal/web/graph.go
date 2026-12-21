@@ -14,6 +14,7 @@ const (
 	nodeW, nodeH = 210, 34
 	rowH, colW   = 46, 280
 	margin       = 16
+	head         = 24 // riga con i titoli delle colonne
 )
 
 type node struct {
@@ -21,6 +22,7 @@ type node struct {
 	Kind, Label, Sub, Full string
 	URL                    string
 	Color                  int
+	Empty                  bool // agente senza skill
 }
 
 type edge struct {
@@ -29,8 +31,14 @@ type edge struct {
 	Copy  bool // collega due copie della stessa skill
 }
 
+type column struct {
+	X     int
+	Title string
+}
+
 type graph struct {
 	W, H  int
+	Cols  []column
 	Nodes []node
 	Edges []edge
 }
@@ -56,11 +64,14 @@ func drawGraph(p page, skills []store.Skill) *graph {
 	for _, k := range skills {
 		byGroup[k.GroupID] = append(byGroup[k.GroupID], k)
 	}
-	depth, y := 2, margin // colonne: 0 categoria, 1 agente, 2 skill
+	depth, y := 2, margin+head // colonne: 0 categoria, 1 agente, 2 skill
 	if p.Agent != nil {
 		depth = 1
 	}
 	x := func(col int) int { return margin + (col-(2-depth))*colW }
+	for i, t := range []string{"Categorie", "Agenti", "Skill"}[2-depth:] {
+		g.Cols = append(g.Cols, column{margin + i*colW, t})
+	}
 	add := func(n node) node {
 		g.Nodes = append(g.Nodes, n)
 		g.W = max(g.W, n.X+nodeW+margin+40)
@@ -84,7 +95,7 @@ func drawGraph(p page, skills []store.Skill) *graph {
 			top := y
 			var leaves []node
 			for _, k := range byGroup[a.ID] {
-				n := add(node{X: x(2), Y: y, Kind: "skill", Label: short(k.Name, 24), Sub: fmt.Sprintf("v%d", k.ActiveNumber),
+				n := add(node{X: x(2), Y: y, Kind: "skill", Label: short(k.Name, 22), Sub: fmt.Sprintf("v%d", k.ActiveNumber),
 					Full: k.Name, URL: skillURL(k.ID), Color: color})
 				leaves = append(leaves, n)
 				key := strings.ToLower(k.Name)
@@ -94,7 +105,11 @@ func drawGraph(p page, skills []store.Skill) *graph {
 			if len(leaves) == 0 {
 				y += rowH
 			}
-			an := add(node{X: x(1), Y: (top + y - rowH) / 2, Kind: "agent", Label: short(a.Name, 24), Full: a.Name,
+			sum := fmt.Sprintf("%d skill", len(leaves))
+			if len(leaves) == 0 {
+				sum = "vuoto"
+			}
+			an := add(node{X: x(1), Y: (top + y - rowH) / 2, Kind: "agent", Label: short(a.Name, 20), Full: a.Name, Sub: sum, Empty: len(leaves) == 0,
 				URL: p.URL("g", a.ID, "c", 0, "s", ""), Color: color})
 			for _, l := range leaves {
 				g.Edges = append(g.Edges, link(an, l))

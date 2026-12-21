@@ -26,7 +26,8 @@ func setup(t *testing.T) (*store.Store, *httptest.Server, *http.Client, string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(st, Options{User: "admin", Password: "password-di-prova"})
+	st.SetSetting("backup_every", "0") // niente backup automatici in sottofondo
+	h, err := New(st, Options{User: "admin", Password: "password-di-prova", BackupDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,6 +477,62 @@ func TestGraph(t *testing.T) {
 		if b := get(u); !strings.Contains(b, ">alfa</text>") || strings.Contains(b, ">beta</text>") {
 			t.Fatal("filtro del grafo", u)
 		}
+	}
+}
+
+func TestSplitAndBackup(t *testing.T) {
+	st, srv, c, csrf := setup(t)
+	g, _ := st.CreateGroup("researcher")
+	st.CreateSkill(g, "researcher", "n", "manuale", store.Files{
+		"SKILL.md":       []byte("---\nname: researcher\ndescription: indice\n---\n| `web.md` | ricerca-web.md, web.md |\n"),
+		"web.md":         []byte("---\nname: web\ndescription: cerca\n---\nvedi ricerca-web.md\n"),
+		"ricerca-web.md": []byte("---\nname: ricerca-web\ndescription: metodo\n---\ntesto raro zafferano\n"),
+	})
+	read := func(name string) string {
+		list, _ := st.Skills(store.Filter{Group: g})
+		for _, k := range list {
+			if k.Name == name {
+				f, _ := st.Files(k.ID, k.ActiveID)
+				return string(f["SKILL.md"])
+			}
+		}
+		return ""
+	}
+	form := url.Values{"csrf": {csrf}}
+	if code, b := post(t, c, srv.URL+"/fix", form); code != 200 || !strings.Contains(b, "Sistemate 1") {
+		t.Fatal(code, b)
+	}
+	if l, _ := st.Skills(store.Filter{Group: g}); len(l) != 3 {
+		t.Fatal("attese 3 skill:", l)
+	}
+	if s := read("indice"); !strings.Contains(s, "name: indice") || !strings.Contains(s, "| `web` | ricerca-web, web |") {
+		t.Fatal(s)
+	}
+	if s := read("web"); !strings.Contains(s, "vedi ricerca-web\n") {
+		t.Fatal(s)
+	}
+	res, _ := c.Get(srv.URL + "/?q=zafferano+testo")
+	if b, _ := io.ReadAll(res.Body); !strings.Contains(string(b), "SKILL.md: testo raro zafferano") {
+		t.Fatal("ricerca nel contenuto")
+	}
+	// Il backup di sicurezza fatto prima riporta alla skill unica.
+	res, _ = c.Get(srv.URL + "/account")
+	b, _ := io.ReadAll(res.Body)
+	m := regexp.MustCompile(`/backups/(skillvault-[0-9-]+-sicurezza\.db)/restore`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("backup non elencato")
+	}
+	if res, _ := c.Get(srv.URL + "/backups/" + string(m[1])); res.StatusCode != 200 {
+		t.Fatal("scarico", res.StatusCode)
+	}
+	if code, body := post(t, c, srv.URL+"/backups/"+string(m[1])+"/restore", form); code != 200 {
+		t.Fatal(code, body)
+	}
+	if l, _ := st.Skills(store.Filter{Group: g}); len(l) != 1 || l[0].Name != "researcher" {
+		t.Fatal("ripristino:", l)
+	}
+	if code, _ := post(t, c, srv.URL+"/backups/..%2Fskillvault.db/restore", form); code == 200 {
+		t.Fatal("percorso accettato")
 	}
 }
 
