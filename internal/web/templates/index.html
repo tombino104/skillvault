@@ -9,52 +9,61 @@
 <div class="resizer" data-var="--w2" role="separator" aria-orientation="vertical" aria-label="Larghezza dell'elenco" tabindex="0"></div>
 
 <nav>
-  <h2>Agenti</h2>
-  <ul>
-    <li><a href="{{.URL "g" 0 "trash" ""}}" {{if and (not .Filter.Group) (not .Filter.Deleted)}}class="on"{{end}}>{{template "i-grid"}}Tutte le skill <span>{{.Total}}</span></a></li>
-    {{range .Groups}}<li><a href="{{$.URL "g" .ID "trash" ""}}" {{if eq $.Filter.Group .ID}}class="on"{{end}}>{{template "i-bot"}}{{.Name}} <span>{{.Count}}</span></a></li>{{end}}
+  <ul class="top">
+    <li><a href="{{.URL "g" 0 "c" 0 "trash" ""}}" {{if and (not .Filter.Group) (not .Filter.Category) (not .Filter.Deleted)}}class="on"{{end}}>{{template "i-grid"}}Tutte le skill <span>{{.Total}}</span></a></li>
   </ul>
+  <div class="tree">
+  <h2>Agenti</h2>
+  {{range .Folders}}{{$f := .}}
+  <details class="folder" data-folder="{{.ID}}" {{if .Open}}open data-keep{{end}}>
+    <summary>{{.Name}} <span>{{len .Agents}}</span></summary>
+    <ul>
+      {{if .ID}}<li><a href="{{$.URL "c" .ID "g" 0 "trash" ""}}" {{if eq $.Filter.Category .ID}}class="on"{{end}}>{{template "i-grid"}}Tutta la categoria <span>{{.Count}}</span></a></li>{{end}}
+      {{range .Agents}}<li><a href="{{$.URL "g" .ID "c" 0 "trash" ""}}" {{if eq $.Filter.Group .ID}}class="on"{{end}}>{{template "i-bot"}}{{.Name}} <span>{{.Count}}</span></a></li>{{end}}
+    </ul>
+    {{if .ID}}<form method="post" action="/categories/{{$f.ID}}/delete" data-confirm="Eliminare la categoria “{{$f.Name}}”? Gli agenti e le skill restano.">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="quiet">Elimina categoria</button>
+    </form>{{end}}
+  </details>
+  {{end}}
   <details class="add" {{if not .Groups}}open{{end}}>
     <summary>+ Nuovo agente</summary>
-    <form method="post" action="/groups" class="row">
+    <form method="post" action="/groups">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <input name="name" placeholder="Nome" aria-label="Nome del nuovo agente" required maxlength="80"><button>Crea</button>
+      <input name="name" placeholder="Nome" aria-label="Nome del nuovo agente" required maxlength="80">
+      {{if .Categories}}<select name="category" aria-label="Categoria del nuovo agente"><option value="0">Senza categoria</option>{{range .Categories}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>{{end}}
+      <button>Crea agente</button>
     </form>
   </details>
-  {{range .Groups}}{{if eq $.Filter.Group .ID}}
-  <details>
-    <summary>Gestisci “{{.Name}}”</summary>
-    <form method="post" action="/groups/{{.ID}}/rename" class="row">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <input name="name" value="{{.Name}}" aria-label="Nome dell'agente" required maxlength="80"><button>Rinomina</button>
-    </form>
-    <form method="post" action="/groups/{{.ID}}/delete" data-confirm="Eliminare l'agente vuoto “{{.Name}}”?">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Elimina agente</button>
-    </form>
-  </details>
-  {{end}}{{end}}
-
-  <h2>Categorie</h2>
-  <ul>
-    {{range .Categories}}<li class="cat">
-      <a href="{{if eq $.Filter.Category .ID}}{{$.URL "c" 0}}{{else}}{{$.URL "c" .ID}}{{end}}" {{if eq $.Filter.Category .ID}}class="on"{{end}}>{{.Name}} <span>{{.Count}}</span></a>
-      <form method="post" action="/categories/{{.ID}}/delete" data-confirm="Eliminare la categoria “{{.Name}}”? Le skill restano.">
-        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button title="Elimina categoria" aria-label="Elimina categoria {{.Name}}">×</button>
-      </form>
-    </li>{{end}}
-  </ul>
   <details class="add">
     <summary>+ Nuova categoria</summary>
     <form method="post" action="/categories" class="row">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <input name="name" placeholder="Nuova categoria" aria-label="Nuova categoria" required maxlength="80"><button>+</button>
-  </form>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input name="name" placeholder="Nuova categoria" aria-label="Nuova categoria" required maxlength="80"><button>Crea</button>
+    </form>
   </details>
-
+  </div>
   <p class="trash"><a href="{{if .Filter.Deleted}}/{{else}}/?trash=1{{end}}" {{if .Filter.Deleted}}class="on"{{end}}>{{template "i-trash"}}Cestino</a></p>
 </nav>
 
 <section class="list">
+  <div class="where">
+    <p>{{if .Filter.Deleted}}<strong>Cestino</strong>{{else if .Agent}}{{with .Category}}{{.Name}} › {{end}}<strong>{{.Agent.Name}}</strong>{{else if .Category}}<strong>{{.Category.Name}}</strong>{{else}}<strong>Tutte le skill</strong>{{end}}</p>
+    {{with .Agent}}<details class="manage">
+      <summary>Gestisci agente</summary>
+      <form method="post" action="/groups/{{.ID}}/rename" class="row">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input name="name" value="{{.Name}}" aria-label="Nome dell'agente" required maxlength="80"><button>Rinomina</button>
+      </form>
+      {{if $.Categories}}<form method="post" action="/groups/{{.ID}}/category" class="row">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <select name="category" aria-label="Categoria dell'agente"><option value="0">Senza categoria</option>{{range $.Categories}}<option value="{{.ID}}" {{if eq .ID $.Agent.CategoryID}}selected{{end}}>{{.Name}}</option>{{end}}</select><button>Sposta</button>
+      </form>{{end}}
+      <form method="post" action="/groups/{{.ID}}/delete" data-confirm="Eliminare l'agente vuoto “{{.Name}}”?">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Elimina agente</button>
+      </form>
+    </details>{{end}}
+  </div>
   {{if and .Groups (not .Filter.Deleted)}}
   <div class="newbar">
   <details class="new">
@@ -91,7 +100,7 @@
       <a href="{{$.URL "s" .ID}}" {{if and $.Detail (eq $.Detail.ID .ID)}}class="on"{{end}}>
       <strong>{{.Name}}</strong> <span class="tag">v{{.ActiveNumber}}</span>
       {{with desc .Preview}}<span class="desc">{{.}}</span>{{end}}
-      <small>{{.Group}}{{range .Categories}} · {{.}}{{end}} · {{ago .Updated}}</small>
+      <small>{{.Group}} · {{ago .Updated}}</small>
       {{if .Also}}<small class="also">anche in: {{.Also}}</small>{{end}}
     </a></li>{{else}}<li class="empty">Nessuna skill.</li>{{end}}
   </ul>
@@ -105,10 +114,6 @@
       <div class="checks">{{range .Groups}}<label><input type="checkbox" name="group" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
       <button name="op" value="copy" class="primary">Copia</button>
     </details>
-    {{if .Categories}}<div class="row">
-      <select name="category" aria-label="Categoria da aggiungere">{{range .Categories}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
-      <button name="op" value="category">Aggiungi categoria</button>
-    </div>{{end}}
     <button name="op" value="trash" class="danger" data-confirm="Spostare le skill selezionate nel cestino?">Sposta nel cestino</button>
   </form>
   {{end}}
@@ -122,6 +127,7 @@
     <span class="tag">{{.Group}}</span>
     <span class="tag {{if eq .Version.ID .ActiveID}}active{{end}}">v{{.Version.Number}}{{if eq .Version.ID .ActiveID}} attiva{{end}}</span>
     <span class="grow"></span>
+    <button type="button" id="full" class="hide-sm" aria-pressed="false" title="Schermo intero (Esc per uscire)">{{template "i-full"}}<span>Schermo intero</span></button>
     <a class="button" href="#history">Cronologia</a>
     <a class="button" href="/skills/{{.ID}}/export?v={{.Version.ID}}">Esporta zip (v{{.Version.Number}})</a>
   </div>
@@ -166,9 +172,11 @@
       <label>Nome <input id="fm-name" maxlength="80" {{if .Deleted}}disabled{{end}}></label>
       <label>Descrizione <input id="fm-desc" {{if .Deleted}}disabled{{end}}></label>
     </div>{{end}}
-    {{if ismd .File}}<div class="etools"><button type="button" id="preview-toggle" aria-pressed="false">Anteprima</button></div>{{end}}
+    {{if ismd .File}}<div class="etools"><button type="button" data-view="edit">Modifica</button>
+      <button type="button" data-view="split">Affiancata</button>
+      <button type="button" data-view="preview">Anteprima</button></div>{{end}}
     <div class="split" id="split">
-    <div class="pane"><p class="label">{{.File}}</p>
+    <div class="pane" id="edit-pane"><p class="label">{{.File}}</p>
     {{/* Il browser scarta il primo a capo dopo il tag: per questo ce n'è uno in più. */}}
     <textarea name="content" id="content" aria-label="Contenuto di {{.File}}" {{if .Deleted}}readonly{{end}}>
 {{.Content}}</textarea></div>
@@ -244,15 +252,6 @@
   </table>
 
   {{if not .Deleted}}
-  {{if .CatStates}}
-  <h2>Categorie della skill</h2>
-  <form method="post" action="/skills/{{.ID}}/categories" class="checks">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    {{range .CatStates}}<label><input type="checkbox" name="category" value="{{.ID}}" {{if .On}}checked{{end}}> {{.Name}}</label>{{end}}
-    <button>Salva categorie</button>
-  </form>
-  {{end}}
-
   <h2>Azioni</h2>
   <form method="post" action="/skills/{{.ID}}/copy" class="row">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -291,6 +290,8 @@
 
 {{define "header"}}<header>
   <button type="button" class="burger" id="burger" aria-label="Apri il menu">☰</button>
+  <button type="button" class="button hide-sm" data-panel="nav" title="Mostra o nascondi il menu" aria-label="Mostra o nascondi il menu">{{template "i-left"}}</button>
+  <button type="button" class="button hide-sm" data-panel="list" title="Mostra o nascondi l'elenco" aria-label="Mostra o nascondi l'elenco">{{template "i-list"}}</button>
   <a href="/" class="brand"><img src="{{asset "logo.svg"}}" alt="" width="24" height="24"> <span>Skillvault</span></a>
   <button type="button" id="open-palette" class="button search-btn">{{template "i-search"}}<span>Cerca skill, agenti, azioni</span> <kbd>Ctrl K</kbd></button>
   <a href="" class="button hide-sm" title="Aggiorna" aria-label="Aggiorna">⟳</a>
@@ -327,6 +328,9 @@
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Esci</button></form>
 </header>{{end}}
 
+{{define "i-left"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg>{{end}}
+{{define "i-list"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>{{end}}
+{{define "i-full"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>{{end}}
 {{define "i-grid"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>{{end}}
 {{define "i-bot"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14v10H5zM12 9V5H9M2 14h3M19 14h3M9 13v2M15 13v2"/></svg>{{end}}
 {{define "i-trash"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>{{end}}

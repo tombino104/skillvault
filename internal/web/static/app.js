@@ -157,23 +157,28 @@ if (area && editor && window.CodeMirror) {
   for (const [el, key] of fields) el.addEventListener("input", () => docFromField(el, key));
   fieldsFromDoc();
 
-  // Anteprima
-  const toggle = $("#preview-toggle");
+  // Modifica, affiancata o solo anteprima
+  const views = $$("[data-view]");
   const prev = $("#preview");
   const split = $("#split");
   const pane = $("#preview-pane");
   let timer;
   const render = () => { prev.innerHTML = renderMarkdown(cm.getValue()); };
-  toggle?.addEventListener("click", () => {
-    const on = pane.hidden;
-    pane.hidden = !on;
-    split.classList.toggle("on", on);
-    toggle.setAttribute("aria-pressed", String(on));
-    store.set("sv-preview", on ? "1" : "0");
-    if (on) render();
+  function setView(v) {
+    pane.hidden = v === "edit";
+    $("#edit-pane").hidden = v === "preview";
+    split.classList.toggle("on", v === "split");
+    editor.classList.toggle("reading", v === "preview");
+    views.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+    if (!pane.hidden) render();
     cm.refresh();
-  });
-  if (toggle && store.get("sv-preview", "1") === "1") toggle.click();
+  }
+  views.forEach((b) => b.addEventListener("click", () => {
+    store.set("sv-view", b.dataset.view);
+    setView(b.dataset.view);
+  }));
+  if (views.length) setView(store.get("sv-view", "split"));
+  document.addEventListener("sv-layout", () => cm.refresh());
 
   cm.on("change", () => {
     dirty = true;
@@ -276,7 +281,7 @@ if (importForm && drop) {
     e.preventDefault();
     depth++;
     const sel = importForm.elements.group;
-    $("#drop-where").textContent = sel?.selectedOptions[0] ? `Nel gruppo «${sel.selectedOptions[0].text}»` : "";
+    $("#drop-where").textContent = sel?.selectedOptions[0] ? `Nell'agente «${sel.selectedOptions[0].text}»` : "";
     drop.hidden = false;
   }, opts);
   window.addEventListener("dragover", (e) => {
@@ -434,6 +439,38 @@ $$(".resizer").forEach((r) => {
       e.preventDefault();
       setWidth(v, widthOf(v) + (e.key === "ArrowRight" ? 16 : -16));
     }
+  });
+});
+
+// ---------- Pannelli: menu, elenco, schermo intero ----------
+
+function flag(name, on) {
+  if (on) root.dataset[name] = "1";
+  else delete root.dataset[name];
+  store.set("sv-" + name, on ? "1" : "0");
+  $("#full")?.setAttribute("aria-pressed", String(root.dataset.full === "1"));
+  document.dispatchEvent(new Event("sv-layout"));
+}
+$$("[data-panel]").forEach((b) => b.addEventListener("click", () => {
+  const name = b.dataset.panel === "nav" ? "nonav" : "nolist";
+  const hidden = root.dataset[name] === "1" || root.dataset.full === "1";
+  if (root.dataset.full) flag("full", false);
+  flag(name, !hidden);
+}));
+$("#full")?.addEventListener("click", () => flag("full", root.dataset.full !== "1"));
+$("#full")?.setAttribute("aria-pressed", String(root.dataset.full === "1"));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && root.dataset.full && !$("#palette")?.open) flag("full", false);
+});
+
+// Le categorie restano aperte o chiuse come le hai lasciate.
+let folders = {};
+try { folders = JSON.parse(store.get("sv-folders", "{}")); } catch { /* si riparte da capo */ }
+$$("details.folder").forEach((d) => {
+  if (!("keep" in d.dataset)) d.open = !!folders[d.dataset.folder];
+  d.addEventListener("toggle", () => {
+    folders[d.dataset.folder] = d.open;
+    store.set("sv-folders", JSON.stringify(folders));
   });
 });
 

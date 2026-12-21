@@ -18,12 +18,12 @@
 
 ## Cosa fa
 
-- Un gruppo per agente, ognuno con le proprie skill; copia da un gruppo all'altro.
+- Ogni agente ha le proprie skill; copia da un agente all'altro.
 - Versioni: confronto, riattivazione, esportazione zip. Importazione di `SKILL.md` o zip.
-- Categorie personali, ricerca, cestino recuperabile.
+- Categorie che raggruppano gli agenti, menu ad albero, pannelli richiudibili e skill a schermo intero, ricerca, cestino recuperabile.
 - Editor con anteprima Markdown e campi per nome e descrizione.
 - Se la stessa skill esiste in più agenti, l'elenco lo dice; si confrontano le copie e si porta il contenuto dall'una all'altra.
-- Selezione di più skill per copiarle in più gruppi, aggiungere una categoria o spostarle nel cestino (con «annulla»).
+- Selezione di più skill per copiarle in più agenti o spostarle nel cestino (con «annulla»).
 - Cronologia con «cosa è cambiato» e «ripristina come nuova versione».
 - Temi automatico, chiaro, scuro, Nord e Solarized; cinque colori; testo dell'editor regolabile.
 - Colonne ridimensionabili, vista pensata per il telefono, trascina un file per importarlo.
@@ -91,7 +91,7 @@ Serve in fase di configurazione: un agente AI scrive e organizza le skill per te
 1. In **Account → Configurazione tramite agente** crea un token. Si vede una volta sola e dà accesso a tutte le skill: revocalo quando hai finito.
 2. Strumenti:
    - agenti: `list_agents`, `create_agent`, `rename_agent`, `delete_agent` (solo se senza skill);
-   - categorie: `list_categories`, `create_category`, `delete_category`, `set_categories`;
+   - categorie (raggruppano gli agenti): `list_categories`, `create_category`, `delete_category`, `set_agent_category`;
    - skill: `list_skills`, `read_skill`, `save_skill`, `copy_skill`, `delete_skill` (cestino), `restore_skill`;
    - versioni: `list_versions`, `activate_version`.
 3. Non può toccare l'account né i token. Le versioni salvate riportano `mcp: <nome token>` come origine.

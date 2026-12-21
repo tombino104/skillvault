@@ -126,7 +126,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		"POST /skills/{id}/save":        {s.save, "saved"},
 		"POST /skills/{id}/activate":    {s.activate, "activated"},
 		"POST /skills/{id}/copy":        {s.copy, "copied"},
-		"POST /skills/{id}/categories":  {s.setCategories, "categories"},
+		"POST /groups/{id}/category":    {s.setGroupCategory, "moved"},
 		"POST /skills/{id}/delete":      {s.delete, "trashed"},
 		"POST /skills/{id}/restore":     {s.restore, "restored"},
 		"POST /skills/{id}/delete-file": {s.deleteFile, "file-deleted"},
@@ -146,7 +146,7 @@ var messages = map[string]string{
 	"group-deleted": "Agente eliminato.", "category": "Categoria creata.", "category-deleted": "Categoria eliminata.",
 	"created": "Skill creata.", "imported": "Importazione riuscita.", "saved": "Nuova versione salvata.",
 	"activated": "Versione resa attiva.", "copied": "Skill copiata: ora è indipendente dall'originale.",
-	"categories": "Categorie salvate.", "trashed": "Spostata nel cestino.", "restored": "Skill ripristinata.",
+	"moved": "Agente spostato.", "trashed": "Spostata nel cestino.", "restored": "Skill ripristinata.",
 	"file-deleted": "File tolto in una nuova versione.",
 	"token":        "Token creato: copialo ora, non verrà più mostrato.", "token-deleted": "Token revocato.",
 	"pulled":   "Nuova versione presa dall'altra copia.",
@@ -353,6 +353,9 @@ type page struct {
 	Categories []store.Category
 	Skills     []store.Skill
 	Total      int
+	Folders    []folder
+	Agent      *store.Group    // agente scelto
+	Category   *store.Category // categoria scelta, o quella dell'agente
 	Detail     *detail
 }
 
@@ -368,8 +371,46 @@ type detail struct {
 	Comparing    bool
 	CompareTitle string
 	Diff         []fileDiff
-	CatStates    []catState
 	Siblings     []sibling
+}
+
+// folder è una categoria del menu con i suoi agenti; ID 0 raccoglie quelli senza.
+type folder struct {
+	store.Category
+	Agents []store.Group
+	Open   bool
+}
+
+// organize riempie il menu e dice che cosa si sta guardando.
+func (p *page) organize() {
+	cat := p.Filter.Category
+	for i, g := range p.Groups {
+		if g.ID == p.Filter.Group {
+			p.Agent, cat = &p.Groups[i], g.CategoryID
+		}
+	}
+	for i, c := range p.Categories {
+		f := folder{Category: c, Open: c.ID == cat}
+		if c.ID == cat {
+			p.Category = &p.Categories[i]
+		}
+		for _, g := range p.Groups {
+			if g.CategoryID == c.ID {
+				f.Agents = append(f.Agents, g)
+			}
+		}
+		p.Folders = append(p.Folders, f)
+	}
+	rest := folder{Category: store.Category{Name: "Senza categoria"}, Open: len(p.Categories) == 0 || p.Agent != nil && p.Agent.CategoryID == 0}
+	for _, g := range p.Groups {
+		if g.CategoryID == 0 {
+			rest.Agents = append(rest.Agents, g)
+			rest.Count += g.Count
+		}
+	}
+	if len(rest.Agents) > 0 {
+		p.Folders = append(p.Folders, rest)
+	}
 }
 
 // row è una riga della cronologia.
@@ -384,11 +425,6 @@ type row struct {
 type sibling struct {
 	store.Skill
 	Same bool // contenuto identico alla versione attiva di questa
-}
-
-type catState struct {
-	store.Category
-	On bool
 }
 
 type fileDiff struct {
@@ -454,12 +490,13 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 		s.fail(w, err)
 		return
 	}
+	p.organize()
 	if p.Skills, err = s.st.Skills(p.Filter); err != nil {
 		s.fail(w, err)
 		return
 	}
 	if id := num(q.Get("s")); id > 0 {
-		if p.Detail, err = s.detail(id, q, p.Categories); err != nil {
+		if p.Detail, err = s.detail(id, q); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -467,7 +504,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 	s.render(w, http.StatusOK, "index.html", p)
 }
 
-func (s *Server) detail(id int64, q url.Values, cats []store.Category) (*detail, error) {
+func (s *Server) detail(id int64, q url.Values) (*detail, error) {
 	k, err := s.st.Skill(id)
 	if err != nil {
 		return nil, err
@@ -505,13 +542,6 @@ func (s *Server) detail(id int64, q url.Values, cats []store.Category) (*detail,
 		d.Content = string(files[d.File])
 	} else {
 		d.Binary = true
-	}
-	for _, c := range cats {
-		on := false
-		for _, n := range k.Categories {
-			on = on || n == c.Name
-		}
-		d.CatStates = append(d.CatStates, catState{c, on})
 	}
 	for i, v := range d.Versions {
 		r := row{Version: v, Active: v.ID == k.ActiveID, Viewing: v.ID == d.Version.ID}
@@ -605,6 +635,9 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) (string, er
 		return "", err
 	}
 	gid, err := s.st.CreateGroup(name)
+	if cat := num(r.PostFormValue("category")); err == nil && cat > 0 {
+		err = s.st.SetGroupCategory(gid, cat)
+	}
 	return "/?g=" + strconv.FormatInt(gid, 10), err
 }
 
@@ -765,12 +798,8 @@ func (s *Server) copy(w http.ResponseWriter, r *http.Request) (string, error) {
 	return skillURL(sid), groupMissing(err)
 }
 
-func (s *Server) setCategories(w http.ResponseWriter, r *http.Request) (string, error) {
-	var ids []int64
-	for _, v := range r.PostForm["category"] {
-		ids = append(ids, num(v))
-	}
-	return skillURL(id(r)), s.st.SetCategories(id(r), ids)
+func (s *Server) setGroupCategory(w http.ResponseWriter, r *http.Request) (string, error) {
+	return "/?g=" + r.PathValue("id"), s.st.SetGroupCategory(id(r), num(r.PostFormValue("category")))
 }
 
 func (s *Server) delete(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -898,16 +927,6 @@ func (s *Server) bulk(w http.ResponseWriter, r *http.Request) (string, error) {
 				if err := count(err); err != nil {
 					return "", groupMissing(err)
 				}
-			}
-		}
-	case "category":
-		cat := num(r.PostFormValue("category"))
-		if cat == 0 {
-			return "", bad("scegli una categoria")
-		}
-		for _, sid := range ids {
-			if err := count(s.st.AddCategory(sid, cat)); err != nil {
-				return "", err
 			}
 		}
 	case "trash":

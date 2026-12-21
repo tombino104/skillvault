@@ -10,4 +10,5 @@
     const px = parseInt(get("sv" + v, ""), 10);
     if (px > 100 && px < 800) r.style.setProperty(v, px + "px");
   }
+  for (const k of ["nonav", "nolist", "full"]) if (get("sv-" + k, "") === "1") r.dataset[k] = "1";
 })();

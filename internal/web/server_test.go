@@ -3,6 +3,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -111,7 +112,7 @@ func TestFlow(t *testing.T) {
 		t.Fatal(code, b)
 	}
 	cats, _ := st.Categories()
-	if code, _ := post(t, c, base+"/categories", v("category", itoa(cats[0].ID))); code != 200 {
+	if code, _ := post(t, c, srv.URL+"/groups/"+itoa(k.GroupID)+"/category", v("category", itoa(cats[0].ID))); code != 200 {
 		t.Fatal("categorie", code)
 	}
 
@@ -273,8 +274,6 @@ func TestCopiesBulkAndRevert(t *testing.T) {
 	post(t, c, srv.URL+"/skills", form("name", "b", "group", itoa(one)))
 	list, _ := st.Skills(store.Filter{Group: one})
 	a, b := list[0], list[1]
-	post(t, c, srv.URL+"/categories", form("name", "x"))
-	cats, _ := st.Categories()
 
 	// Copia di più skill in più gruppi, con una già presente che viene saltata.
 	post(t, c, srv.URL+"/skills/"+itoa(a.ID)+"/copy", form("group", itoa(two)))
@@ -288,12 +287,6 @@ func TestCopiesBulkAndRevert(t *testing.T) {
 	// L'elenco segnala le altre copie.
 	if l, _ := st.Skills(store.Filter{Group: one}); !strings.Contains(l[0].Also, "due") || !strings.Contains(l[0].Also, "tre") {
 		t.Fatalf("also: %q", l[0].Also)
-	}
-	if code, _ := post(t, c, srv.URL+"/bulk", form("op", "category", "id", itoa(a.ID), "id", itoa(b.ID), "category", itoa(cats[0].ID))); code != 200 {
-		t.Fatal("bulk category", code)
-	}
-	if k, _ := st.Skill(a.ID); len(k.Categories) != 1 {
-		t.Fatal("categoria non aggiunta")
 	}
 	if code, _ := post(t, c, srv.URL+"/bulk", form("op", "copy", "id", itoa(a.ID))); code != 400 {
 		t.Fatal("copia senza gruppo:", code)
@@ -435,7 +428,8 @@ func TestMCP(t *testing.T) {
 	ok("save_skill", x("remove_files", []string{"b.md"}), "v4")
 	ko("save_skill", x("remove_files", []string{"SKILL.md"}))
 	ok("create_category", map[string]any{"category": "lavoro"})
-	ok("set_categories", x("categories", []string{"Lavoro"}))
+	ok("set_agent_category", map[string]any{"agent": "uno", "category": "Lavoro"})
+	ok("list_agents", map[string]any{}, "in lavoro")
 	ok("list_skills", map[string]any{"category": "lavoro"}, "uno / x", "prova")
 	ok("copy_skill", x("to_agent", "quattro"))
 	ko("delete_agent", map[string]any{"agent": "quattro"})
@@ -464,5 +458,40 @@ func TestAssetsVersioned(t *testing.T) {
 	res, _ = c.Get(srv.URL + asset("app.css"))
 	if !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
 		t.Fatal(res.Header.Get("Cache-Control"))
+	}
+}
+
+func TestCategoryMigration(t *testing.T) {
+	p := t.TempDir() + "/old.db"
+	db, err := sql.Open("sqlite", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Schema di prima: gli agenti senza categoria, le etichette sulle skill.
+	for _, q := range []string{
+		`CREATE TABLE groups(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE)`,
+		`CREATE TABLE categories(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE)`,
+		`CREATE TABLE skills(id INTEGER PRIMARY KEY, group_id INTEGER, name TEXT, active_version_id INTEGER, deleted_at TEXT)`,
+		`CREATE TABLE skill_categories(skill_id INTEGER, category_id INTEGER)`,
+		`INSERT INTO groups VALUES(1,'a'),(2,'vuoto')`,
+		`INSERT INTO categories VALUES(5,'comuni')`,
+		`INSERT INTO skills VALUES(1,1,'s',1,NULL)`,
+		`INSERT INTO skill_categories VALUES(1,5)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	for range 2 { // la seconda apertura non deve rifare nulla
+		st, err := store.Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := st.Groups()
+		if err != nil || len(g) != 2 || g[0].CategoryID != 5 || g[1].CategoryID != 0 {
+			t.Fatal(g, err)
+		}
+		st.Close()
 	}
 }

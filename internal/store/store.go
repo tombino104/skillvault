@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,9 +55,10 @@ CREATE TRIGGER IF NOT EXISTS files_immutable BEFORE UPDATE ON files
 type Store struct{ db *sql.DB }
 
 type Group struct {
-	ID    int64
-	Name  string
-	Count int
+	ID         int64
+	Name       string
+	Count      int
+	CategoryID int64 // 0 = senza categoria
 }
 
 type Category struct {
@@ -71,7 +71,6 @@ type Skill struct {
 	ID, GroupID, ActiveID int64
 	Name, Group           string
 	ActiveNumber          int
-	Categories            []string
 	Deleted               bool
 	Preview               string // inizio di SKILL.md della versione attiva
 	Updated               time.Time
@@ -114,7 +113,31 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	s := &Store{db}
+	if err := s.migrate(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// migrate dà a ogni agente una categoria: la più usata tra le etichette che le sue skill
+// avevano prima. La vecchia tabella skill_categories resta, non più letta.
+func (s *Store) migrate() error {
+	return s.tx(func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('groups') WHERE name='category_id'`).Scan(&n); err != nil || n > 0 {
+			return err
+		}
+		if _, err := tx.Exec(`ALTER TABLE groups ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE groups SET category_id=(SELECT sc.category_id FROM skills k
+			JOIN skill_categories sc ON sc.skill_id=k.id
+			WHERE k.group_id=groups.id AND k.deleted_at IS NULL
+			GROUP BY sc.category_id ORDER BY COUNT(*) DESC, sc.category_id LIMIT 1)`)
+		return err
+	})
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -156,7 +179,7 @@ func affected(r sql.Result, err error) error {
 // --- gruppi ---
 
 func (s *Store) Groups() ([]Group, error) {
-	rows, err := s.db.Query(`SELECT g.id, g.name, COUNT(k.id) FROM groups g
+	rows, err := s.db.Query(`SELECT g.id, g.name, COUNT(k.id), COALESCE(g.category_id, 0) FROM groups g
 		LEFT JOIN skills k ON k.group_id=g.id AND k.deleted_at IS NULL
 		GROUP BY g.id ORDER BY g.name`)
 	if err != nil {
@@ -166,7 +189,7 @@ func (s *Store) Groups() ([]Group, error) {
 	var out []Group
 	for rows.Next() {
 		var g Group
-		if err := rows.Scan(&g.ID, &g.Name, &g.Count); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Count, &g.CategoryID); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
@@ -198,8 +221,8 @@ func (s *Store) DeleteGroup(id int64) error {
 
 func (s *Store) Categories() ([]Category, error) {
 	rows, err := s.db.Query(`SELECT c.id, c.name, COUNT(k.id) FROM categories c
-		LEFT JOIN skill_categories sc ON sc.category_id=c.id
-		LEFT JOIN skills k ON k.id=sc.skill_id AND k.deleted_at IS NULL
+		LEFT JOIN groups g ON g.category_id=c.id
+		LEFT JOIN skills k ON k.group_id=g.id AND k.deleted_at IS NULL
 		GROUP BY c.id ORDER BY c.name`)
 	if err != nil {
 		return nil, err
@@ -225,25 +248,14 @@ func (s *Store) DeleteCategory(id int64) error {
 	return affected(s.db.Exec(`DELETE FROM categories WHERE id=?`, id))
 }
 
-func (s *Store) SetCategories(skillID int64, ids []int64) error {
-	return s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM skill_categories WHERE skill_id=?`, skillID); err != nil {
-			return err
-		}
-		for _, id := range ids {
-			if _, err := tx.Exec(`INSERT INTO skill_categories VALUES(?,?)`, skillID, id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+// SetGroupCategory mette l'agente in una categoria; 0 lo lascia senza.
+func (s *Store) SetGroupCategory(groupID, categoryID int64) error {
+	return affected(s.db.Exec(`UPDATE groups SET category_id=NULLIF(?,0) WHERE id=?`, categoryID, groupID))
 }
 
 // --- skill ---
 
 const skillSelect = `SELECT k.id, k.group_id, k.name, g.name, k.active_version_id, v.number, k.deleted_at IS NOT NULL,
-	COALESCE((SELECT group_concat(c.name, char(10)) FROM skill_categories sc
-		JOIN categories c ON c.id=sc.category_id WHERE sc.skill_id=k.id), ''),
 	COALESCE((SELECT substr(CAST(content AS TEXT), 1, 1500) FROM files WHERE version_id=k.active_version_id AND path='SKILL.md'), ''),
 	(SELECT MAX(created_at) FROM versions WHERE skill_id=k.id),
 	COALESCE((SELECT group_concat(g2.name, ', ') FROM skills k2 JOIN groups g2 ON g2.id=k2.group_id
@@ -254,13 +266,9 @@ type scanner interface{ Scan(...any) error }
 
 func scanSkill(r scanner) (Skill, error) {
 	var k Skill
-	var cats, upd string
-	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &cats, &k.Preview, &upd, &k.Also)
+	var upd string
+	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &k.Preview, &upd, &k.Also)
 	k.Updated, _ = time.Parse(time.RFC3339, upd)
-	if cats != "" {
-		k.Categories = strings.Split(cats, "\n")
-		slices.Sort(k.Categories)
-	}
 	return k, wrap(err)
 }
 
@@ -273,7 +281,7 @@ func (s *Store) Skills(f Filter) ([]Skill, error) {
 		args = append(args, f.Group)
 	}
 	if f.Category > 0 {
-		q += ` AND EXISTS(SELECT 1 FROM skill_categories WHERE skill_id=k.id AND category_id=?)`
+		q += ` AND g.category_id=?`
 		args = append(args, f.Category)
 	}
 	if f.Query != "" {
@@ -415,12 +423,7 @@ func (s *Store) Copy(skillID, groupID int64) (int64, error) {
 		return 0, err
 	}
 	note := fmt.Sprintf("copiata da %s v%d", k.Group, k.ActiveNumber)
-	id, err := s.CreateSkill(groupID, k.Name, note, "copia", files)
-	if err != nil {
-		return 0, err
-	}
-	_, err = s.db.Exec(`INSERT INTO skill_categories SELECT ?, category_id FROM skill_categories WHERE skill_id=?`, id, k.ID)
-	return id, err
+	return s.CreateSkill(groupID, k.Name, note, "copia", files)
 }
 
 func (s *Store) Delete(id int64) error {
@@ -449,23 +452,6 @@ func (s *Store) SetAccount(a Account) error {
 		ON CONFLICT(id) DO UPDATE SET name=excluded.name, salt=excluded.salt, hash=excluded.hash`,
 		a.Name, a.Salt, a.Hash)
 	return err
-}
-
-// AddCategory aggiunge una categoria senza toccare le altre della skill.
-func (s *Store) AddCategory(skillID, categoryID int64) error {
-	r, err := s.db.Exec(`INSERT OR IGNORE INTO skill_categories
-		SELECT k.id, c.id FROM skills k, categories c WHERE k.id=? AND c.id=?`, skillID, categoryID)
-	if err != nil {
-		return wrap(err)
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		var one int
-		if err := s.db.QueryRow(`SELECT 1 FROM skill_categories WHERE skill_id=? AND category_id=?`,
-			skillID, categoryID).Scan(&one); err != nil {
-			return ErrNotFound
-		}
-	}
-	return nil
 }
 
 // Siblings elenca le skill con lo stesso nome in altri gruppi (cestino escluso).

@@ -138,13 +138,14 @@ var strList = func(d string) map[string]any {
 
 var mcpTools = []map[string]any{
 	tool("list_agents", "Elenca gli agenti (gruppi di skill).", map[string]any{}),
-	tool("create_agent", "Crea un agente.", map[string]any{"agent": agentArg}, "agent"),
+	tool("create_agent", "Crea un agente, se indicata dentro una categoria esistente.", map[string]any{"agent": agentArg, "category": str("categoria")}, "agent"),
+	tool("set_agent_category", "Sposta un agente in una categoria (vuota per toglierlo).", map[string]any{"agent": agentArg, "category": str("categoria")}, "agent", "category"),
 	tool("rename_agent", "Rinomina un agente.", map[string]any{"agent": agentArg, "new_name": str("nuovo nome")}, "agent", "new_name"),
 	tool("delete_agent", "Elimina un agente senza skill (contano anche quelle nel cestino).", map[string]any{"agent": agentArg}, "agent"),
-	tool("list_categories", "Elenca le categorie.", map[string]any{}),
+	tool("list_categories", "Elenca le categorie, cioè i raggruppamenti degli agenti.", map[string]any{}),
 	tool("create_category", "Crea una categoria.", map[string]any{"category": str("nome")}, "category"),
-	tool("delete_category", "Elimina una categoria; le skill restano.", map[string]any{"category": str("nome")}, "category"),
-	tool("list_skills", "Elenca le skill, con descrizione, versione e categorie. Tutti i filtri sono facoltativi.", map[string]any{
+	tool("delete_category", "Elimina una categoria; agenti e skill restano.", map[string]any{"category": str("nome")}, "category"),
+	tool("list_skills", "Elenca le skill, con descrizione e versione. Tutti i filtri sono facoltativi.", map[string]any{
 		"agent": agentArg, "category": str("categoria"), "query": str("testo nel nome o nel contenuto"),
 		"trash": map[string]any{"type": "boolean", "description": "mostra il cestino"}}),
 	tool("read_skill", "Legge i file di una skill (versione attiva, o quella indicata).", map[string]any{
@@ -158,8 +159,6 @@ var mcpTools = []map[string]any{
 	tool("activate_version", "Rende attiva una versione precedente.", map[string]any{
 		"agent": agentArg, "name": nameArg, "version": map[string]any{"type": "integer"}}, "agent", "name", "version"),
 	tool("copy_skill", "Copia una skill in un altro agente.", map[string]any{"agent": agentArg, "name": nameArg, "to_agent": str("agente di destinazione")}, "agent", "name", "to_agent"),
-	tool("set_categories", "Sostituisce le categorie di una skill (lista vuota per toglierle tutte).", map[string]any{
-		"agent": agentArg, "name": nameArg, "categories": strList("nomi di categorie esistenti")}, "agent", "name", "categories"),
 	tool("delete_skill", "Sposta una skill nel cestino.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
 	tool("restore_skill", "Recupera una skill dal cestino.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
 }
@@ -210,18 +209,17 @@ func (s *Server) find(agent, name string, trash bool) (store.Skill, error) {
 
 func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (string, error) {
 	var a struct {
-		Agent      string            `json:"agent"`
-		ToAgent    string            `json:"to_agent"`
-		NewName    string            `json:"new_name"`
-		Name       string            `json:"name"`
-		Category   string            `json:"category"`
-		Categories []string          `json:"categories"`
-		Query      string            `json:"query"`
-		Trash      bool              `json:"trash"`
-		Version    int               `json:"version"`
-		Files      map[string]string `json:"files"`
-		Remove     []string          `json:"remove_files"`
-		Note       string            `json:"note"`
+		Agent    string            `json:"agent"`
+		ToAgent  string            `json:"to_agent"`
+		NewName  string            `json:"new_name"`
+		Name     string            `json:"name"`
+		Category string            `json:"category"`
+		Query    string            `json:"query"`
+		Trash    bool              `json:"trash"`
+		Version  int               `json:"version"`
+		Files    map[string]string `json:"files"`
+		Remove   []string          `json:"remove_files"`
+		Note     string            `json:"note"`
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -238,19 +236,49 @@ func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (stri
 	switch tool {
 	case "list_agents":
 		list, err := s.st.Groups()
+		if err != nil {
+			return "", err
+		}
+		cats, err := s.st.Categories()
 		for _, g := range list {
-			fmt.Fprintf(&b, "- %s (%d skill)\n", g.Name, g.Count)
+			fmt.Fprintf(&b, "- %s (%d skill)", g.Name, g.Count)
+			for _, c := range cats {
+				if c.ID == g.CategoryID {
+					fmt.Fprintf(&b, " in %s", c.Name)
+				}
+			}
+			b.WriteString("\n")
 		}
 		if b.Len() == 0 {
 			b.WriteString("Nessun agente.")
 		}
 		return b.String(), err
 	case "create_agent":
+		var cat store.Category
 		name, err := cleanName(a.Agent)
+		if err == nil && a.Category != "" {
+			cat, err = s.category(a.Category)
+		}
+		var gid int64
 		if err == nil {
-			_, err = s.st.CreateGroup(name)
+			gid, err = s.st.CreateGroup(name)
+		}
+		if err == nil && cat.ID > 0 {
+			err = s.st.SetGroupCategory(gid, cat.ID)
 		}
 		return done(err, "Agente «%s» creato.", name)
+	case "set_agent_category":
+		g, err := s.group(a.Agent)
+		if err != nil {
+			return "", err
+		}
+		var cat store.Category
+		if a.Category != "" {
+			if cat, err = s.category(a.Category); err != nil {
+				return "", err
+			}
+		}
+		return done(s.st.SetGroupCategory(g.ID, cat.ID), "Agente «%s» spostato.", g.Name)
 	case "rename_agent":
 		g, err := s.group(a.Agent)
 		if err != nil {
@@ -307,9 +335,6 @@ func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (stri
 		list, err := s.st.Skills(f)
 		for _, k := range list {
 			fmt.Fprintf(&b, "- %s / %s (v%d): %s", k.Group, k.Name, k.ActiveNumber, skill.Description(k.Preview))
-			if len(k.Categories) > 0 {
-				fmt.Fprintf(&b, " [%s]", strings.Join(k.Categories, ", "))
-			}
 			b.WriteString("\n")
 		}
 		if b.Len() == 0 {
@@ -318,7 +343,7 @@ func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (stri
 		return b.String(), err
 	case "save_skill":
 		return s.saveSkill(t, a.Agent, a.Name, a.Files, a.Remove, a.Note)
-	case "read_skill", "list_versions", "activate_version", "copy_skill", "set_categories", "delete_skill", "restore_skill":
+	case "read_skill", "list_versions", "activate_version", "copy_skill", "delete_skill", "restore_skill":
 	default:
 		return "", errUnknownTool
 	}
@@ -334,18 +359,6 @@ func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (stri
 			_, err = s.st.Copy(k.ID, g.ID)
 		}
 		return done(err, "Skill «%s» copiata in %s.", k.Name, g.Name)
-	case "set_categories":
-		var ids []int64
-		for _, n := range a.Categories {
-			c, err := s.category(n)
-			if err != nil {
-				return "", err
-			}
-			if !slices.Contains(ids, c.ID) {
-				ids = append(ids, c.ID)
-			}
-		}
-		return done(s.st.SetCategories(k.ID, ids), "Categorie di «%s» aggiornate.", k.Name)
 	case "delete_skill":
 		return done(s.st.Delete(k.ID), "Skill «%s» spostata nel cestino.", k.Name)
 	case "restore_skill":
