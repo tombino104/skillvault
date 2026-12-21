@@ -276,10 +276,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session) {
-	groups, err := s.st.Groups()
+	toks, err := s.st.Tokens()
 	if err == nil {
-		var toks []store.Token
-		if toks, err = s.st.Tokens(); err == nil {
+		{
 			scheme := "http"
 			if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
 				scheme = "https"
@@ -291,9 +290,8 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session
 			s.render(w, http.StatusOK, "account.html", struct {
 				CSRF, User, Msg, Fresh, MCP string
 				Undo                        int64
-				Groups                      []store.Group
 				Tokens                      []store.Token
-			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, groups, toks})
+			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, toks})
 			return
 		}
 	}
@@ -309,7 +307,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) (string, er
 	if err != nil {
 		return "", err
 	}
-	if err := s.st.CreateToken(name, num(r.PostFormValue("group")), tokenHash(tok)); err != nil {
+	if err := s.st.CreateToken(name, tokenHash(tok)); err != nil {
 		return "", err
 	}
 	ses, _ := s.auth.session(r)

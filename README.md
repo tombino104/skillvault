@@ -27,7 +27,7 @@
 - Cronologia con «cosa è cambiato» e «ripristina come nuova versione».
 - Temi automatico, chiaro, scuro, Nord e Solarized; cinque colori; testo dell'editor regolabile.
 - Colonne ridimensionabili, vista pensata per il telefono, trascina un file per importarlo.
-- Server MCP per gli agenti: vedi sotto.
+- Server MCP per far scrivere e organizzare le skill a un agente: vedi sotto.
 - Scorciatoie: `Ctrl/Cmd+K` ricerca rapida, `Ctrl/Cmd+S` salva, `/` cerca nell'elenco.
 - Un account con nome utente e cambio password.
 - Un solo binario, SQLite, nessuna chiamata verso l'esterno.
@@ -86,11 +86,15 @@ Le librerie in `internal/web/static/lib` (htmx, CodeMirror) mantengono le propri
 
 ## Server MCP
 
-Gli agenti AI possono leggere, cercare e salvare skill collegandosi a `http://<indirizzo-di-skillvault>/mcp` (protocollo MCP su HTTP, `Authorization: Bearer <token>`).
+Serve in fase di configurazione: un agente AI scrive e organizza le skill per te, collegandosi a `http://<indirizzo-di-skillvault>/mcp` (protocollo MCP su HTTP, `Authorization: Bearer <token>`). Non è il canale con cui gli agenti usano le skill.
 
-1. In **Account → Accesso per gli agenti** crea un token per l'agente, legato a **un solo gruppo**. Il token si vede una volta sola; revocarlo è immediato.
-2. Strumenti: `list_skills`, `read_skill`, `list_versions`, `save_skill`.
-3. `save_skill` crea la skill o ne salva una **nuova versione** (le precedenti restano e si ripristinano dall'interfaccia); non c'è modo di cancellare né di uscire dal proprio gruppo. Le versioni salvate dagli agenti riportano `mcp: <nome token>` come origine.
+1. In **Account → Configurazione tramite agente** crea un token. Si vede una volta sola e dà accesso a tutte le skill: revocalo quando hai finito.
+2. Strumenti:
+   - agenti: `list_agents`, `create_agent`, `rename_agent`, `delete_agent` (solo se senza skill);
+   - categorie: `list_categories`, `create_category`, `delete_category`, `set_categories`;
+   - skill: `list_skills`, `read_skill`, `save_skill`, `copy_skill`, `delete_skill` (cestino), `restore_skill`;
+   - versioni: `list_versions`, `activate_version`.
+3. Non può toccare l'account né i token. Le versioni salvate riportano `mcp: <nome token>` come origine.
 
 Esempio per un client che accetta un URL e un'intestazione:
 

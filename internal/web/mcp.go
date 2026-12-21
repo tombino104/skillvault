@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,9 +16,9 @@ import (
 	"github.com/tombino104/skillvault/internal/store"
 )
 
-// Server MCP (Model Context Protocol) su HTTP: un token per agente, valido per un solo gruppo.
-// Gli agenti possono leggere, cercare e salvare nuove versioni; non possono cancellare né
-// toccare altri gruppi.
+// Server MCP (Model Context Protocol) su HTTP, pensato per configurare il magazzino:
+// un agente con il token può gestire agenti (gruppi), categorie e skill. Non tocca
+// l'account né i token, e le skill eliminate finiscono nel cestino.
 
 const mcpVersion = "2025-06-18"
 
@@ -82,7 +83,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			"protocolVersion": mcpVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "skillvault", "version": "1"},
-			"instructions":    fmt.Sprintf("Magazzino delle skill dell'agente «%s». Ogni salvataggio crea una nuova versione: le precedenti restano.", t.Group),
+			"instructions":    "Magazzino delle skill, per scriverle e organizzarle (non per eseguirle). Ogni agente ha il proprio insieme di skill: usa list_agents per conoscerli. Ogni salvataggio crea una nuova versione. Il file principale di una skill è SKILL.md, con intestazione YAML (name, description). Prima di eliminare qualcosa chiedi conferma all'utente.",
 		}, nil)
 	case "ping":
 		reply(w, req.ID, map[string]any{}, nil)
@@ -119,159 +120,329 @@ func obj(props map[string]any, required ...string) map[string]any {
 
 var str = func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
 
-var mcpTools = []map[string]any{
-	{"name": "list_skills", "description": "Elenca le skill del gruppo, con descrizione e numero di versione. Con query filtra per nome o contenuto.",
-		"inputSchema": obj(map[string]any{"query": str("testo da cercare (facoltativo)")})},
-	{"name": "read_skill", "description": "Legge i file di una skill (versione attiva, o la versione indicata).",
-		"inputSchema": obj(map[string]any{"name": str("nome della skill"), "version": map[string]any{"type": "integer", "description": "numero di versione (facoltativo)"}}, "name")},
-	{"name": "list_versions", "description": "Elenca la cronologia di una skill.",
-		"inputSchema": obj(map[string]any{"name": str("nome della skill")}, "name")},
-	{"name": "save_skill", "description": "Crea la skill o ne salva una nuova versione (le precedenti restano). I file indicati sostituiscono quelli omonimi, gli altri restano; SKILL.md è obbligatorio per una skill nuova.",
-		"inputSchema": obj(map[string]any{
-			"name":  str("nome della skill"),
-			"files": map[string]any{"type": "object", "description": "percorso relativo → contenuto testuale", "additionalProperties": map[string]any{"type": "string"}},
-			"note":  str("che cosa è cambiato (facoltativo)"),
-		}, "name", "files")},
+var (
+	agentArg = str("nome dell'agente")
+	nameArg  = str("nome della skill")
+)
+
+func tool(name, desc string, props map[string]any, required ...string) map[string]any {
+	if required == nil {
+		required = []string{}
+	}
+	return map[string]any{"name": name, "description": desc, "inputSchema": obj(props, required...)}
 }
 
-func (s *Server) find(t store.Token, name string) (store.Skill, error) {
-	list, err := s.st.Skills(store.Filter{Group: t.GroupID})
+var strList = func(d string) map[string]any {
+	return map[string]any{"type": "array", "description": d, "items": map[string]any{"type": "string"}}
+}
+
+var mcpTools = []map[string]any{
+	tool("list_agents", "Elenca gli agenti (gruppi di skill).", map[string]any{}),
+	tool("create_agent", "Crea un agente.", map[string]any{"agent": agentArg}, "agent"),
+	tool("rename_agent", "Rinomina un agente.", map[string]any{"agent": agentArg, "new_name": str("nuovo nome")}, "agent", "new_name"),
+	tool("delete_agent", "Elimina un agente senza skill (contano anche quelle nel cestino).", map[string]any{"agent": agentArg}, "agent"),
+	tool("list_categories", "Elenca le categorie.", map[string]any{}),
+	tool("create_category", "Crea una categoria.", map[string]any{"category": str("nome")}, "category"),
+	tool("delete_category", "Elimina una categoria; le skill restano.", map[string]any{"category": str("nome")}, "category"),
+	tool("list_skills", "Elenca le skill, con descrizione, versione e categorie. Tutti i filtri sono facoltativi.", map[string]any{
+		"agent": agentArg, "category": str("categoria"), "query": str("testo nel nome o nel contenuto"),
+		"trash": map[string]any{"type": "boolean", "description": "mostra il cestino"}}),
+	tool("read_skill", "Legge i file di una skill (versione attiva, o quella indicata).", map[string]any{
+		"agent": agentArg, "name": nameArg, "version": map[string]any{"type": "integer"}}, "agent", "name"),
+	tool("list_versions", "Elenca la cronologia di una skill.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
+	tool("save_skill", "Crea la skill o ne salva una nuova versione. I file indicati sostituiscono quelli omonimi, gli altri restano; SKILL.md è obbligatorio per una skill nuova.", map[string]any{
+		"agent": agentArg, "name": nameArg,
+		"files":        map[string]any{"type": "object", "description": "percorso relativo → contenuto testuale", "additionalProperties": map[string]any{"type": "string"}},
+		"remove_files": strList("file da togliere nella nuova versione"),
+		"note":         str("che cosa è cambiato")}, "agent", "name"),
+	tool("activate_version", "Rende attiva una versione precedente.", map[string]any{
+		"agent": agentArg, "name": nameArg, "version": map[string]any{"type": "integer"}}, "agent", "name", "version"),
+	tool("copy_skill", "Copia una skill in un altro agente.", map[string]any{"agent": agentArg, "name": nameArg, "to_agent": str("agente di destinazione")}, "agent", "name", "to_agent"),
+	tool("set_categories", "Sostituisce le categorie di una skill (lista vuota per toglierle tutte).", map[string]any{
+		"agent": agentArg, "name": nameArg, "categories": strList("nomi di categorie esistenti")}, "agent", "name", "categories"),
+	tool("delete_skill", "Sposta una skill nel cestino.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
+	tool("restore_skill", "Recupera una skill dal cestino.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
+}
+
+func (s *Server) group(name string) (store.Group, error) {
+	list, err := s.st.Groups()
+	if err != nil {
+		return store.Group{}, err
+	}
+	for _, g := range list {
+		if strings.EqualFold(g.Name, strings.TrimSpace(name)) {
+			return g, nil
+		}
+	}
+	return store.Group{}, fmt.Errorf("agente «%s» non trovato", name)
+}
+
+func (s *Server) category(name string) (store.Category, error) {
+	list, err := s.st.Categories()
+	if err != nil {
+		return store.Category{}, err
+	}
+	for _, c := range list {
+		if strings.EqualFold(c.Name, strings.TrimSpace(name)) {
+			return c, nil
+		}
+	}
+	return store.Category{}, fmt.Errorf("categoria «%s» non trovata", name)
+}
+
+// find cerca per agente e nome; nel cestino, tra gli omonimi prende il più recente.
+func (s *Server) find(agent, name string, trash bool) (store.Skill, error) {
+	g, err := s.group(agent)
+	if err != nil {
+		return store.Skill{}, err
+	}
+	list, err := s.st.Skills(store.Filter{Group: g.ID, Deleted: trash, Recent: true})
 	if err != nil {
 		return store.Skill{}, err
 	}
 	for _, k := range list {
-		if strings.EqualFold(k.Name, name) {
+		if strings.EqualFold(k.Name, strings.TrimSpace(name)) {
 			return k, nil
 		}
 	}
-	return store.Skill{}, fmt.Errorf("skill «%s» non trovata nel gruppo %s", name, t.Group)
+	return store.Skill{}, fmt.Errorf("skill «%s» non trovata nell'agente %s", name, g.Name)
 }
 
 func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (string, error) {
 	var a struct {
-		Name    string            `json:"name"`
-		Query   string            `json:"query"`
-		Version int               `json:"version"`
-		Files   map[string]string `json:"files"`
-		Note    string            `json:"note"`
+		Agent      string            `json:"agent"`
+		ToAgent    string            `json:"to_agent"`
+		NewName    string            `json:"new_name"`
+		Name       string            `json:"name"`
+		Category   string            `json:"category"`
+		Categories []string          `json:"categories"`
+		Query      string            `json:"query"`
+		Trash      bool              `json:"trash"`
+		Version    int               `json:"version"`
+		Files      map[string]string `json:"files"`
+		Remove     []string          `json:"remove_files"`
+		Note       string            `json:"note"`
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return "", errors.New("argomenti non validi")
 		}
 	}
-	switch tool {
-	case "list_skills":
-		list, err := s.st.Skills(store.Filter{Group: t.GroupID, Query: a.Query})
+	done := func(err error, format string, args ...any) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		var b strings.Builder
-		for _, k := range list {
-			fmt.Fprintf(&b, "- %s (v%d): %s\n", k.Name, k.ActiveNumber, skill.Description(k.Preview))
+		return fmt.Sprintf(format, args...), nil
+	}
+	var b strings.Builder
+	switch tool {
+	case "list_agents":
+		list, err := s.st.Groups()
+		for _, g := range list {
+			fmt.Fprintf(&b, "- %s (%d skill)\n", g.Name, g.Count)
 		}
 		if b.Len() == 0 {
-			return "Nessuna skill.", nil
+			b.WriteString("Nessun agente.")
 		}
-		return b.String(), nil
-	case "read_skill", "list_versions":
-		k, err := s.find(t, a.Name)
+		return b.String(), err
+	case "create_agent":
+		name, err := cleanName(a.Agent)
+		if err == nil {
+			_, err = s.st.CreateGroup(name)
+		}
+		return done(err, "Agente «%s» creato.", name)
+	case "rename_agent":
+		g, err := s.group(a.Agent)
 		if err != nil {
 			return "", err
 		}
-		vs, err := s.st.Versions(k.ID)
-		if err != nil {
-			return "", err
+		name, err := cleanName(a.NewName)
+		if err == nil {
+			err = s.st.RenameGroup(g.ID, name)
 		}
-		if tool == "list_versions" {
-			var b strings.Builder
-			for _, v := range vs {
-				mark := ""
-				if v.ID == k.ActiveID {
-					mark = " [attiva]"
-				}
-				fmt.Fprintf(&b, "v%d%s · %s · %s · %s\n", v.Number, mark, v.CreatedAt.Local().Format("02/01/2006 15:04"), v.Source, v.Note)
+		return done(err, "Agente «%s» rinominato in «%s».", g.Name, name)
+	case "delete_agent":
+		g, err := s.group(a.Agent)
+		if err == nil {
+			err = s.st.DeleteGroup(g.ID)
+		}
+		return done(err, "Agente «%s» eliminato.", g.Name)
+	case "list_categories":
+		list, err := s.st.Categories()
+		for _, c := range list {
+			fmt.Fprintf(&b, "- %s (%d skill)\n", c.Name, c.Count)
+		}
+		if b.Len() == 0 {
+			b.WriteString("Nessuna categoria.")
+		}
+		return b.String(), err
+	case "create_category":
+		name, err := cleanName(a.Category)
+		if err == nil {
+			err = s.st.CreateCategory(name)
+		}
+		return done(err, "Categoria «%s» creata.", name)
+	case "delete_category":
+		c, err := s.category(a.Category)
+		if err == nil {
+			err = s.st.DeleteCategory(c.ID)
+		}
+		return done(err, "Categoria «%s» eliminata.", c.Name)
+	case "list_skills":
+		f := store.Filter{Query: a.Query, Deleted: a.Trash}
+		if a.Agent != "" {
+			g, err := s.group(a.Agent)
+			if err != nil {
+				return "", err
 			}
-			return b.String(), nil
+			f.Group = g.ID
 		}
-		vid := k.ActiveID
-		if a.Version > 0 {
-			vid = 0
-			for _, v := range vs {
-				if v.Number == a.Version {
-					vid = v.ID
-				}
+		if a.Category != "" {
+			c, err := s.category(a.Category)
+			if err != nil {
+				return "", err
 			}
-			if vid == 0 {
-				return "", fmt.Errorf("versione %d inesistente", a.Version)
+			f.Category = c.ID
+		}
+		list, err := s.st.Skills(f)
+		for _, k := range list {
+			fmt.Fprintf(&b, "- %s / %s (v%d): %s", k.Group, k.Name, k.ActiveNumber, skill.Description(k.Preview))
+			if len(k.Categories) > 0 {
+				fmt.Fprintf(&b, " [%s]", strings.Join(k.Categories, ", "))
 			}
+			b.WriteString("\n")
 		}
-		files, err := s.st.Files(k.ID, vid)
-		if err != nil {
-			return "", err
+		if b.Len() == 0 {
+			b.WriteString("Nessuna skill.")
 		}
-		var b strings.Builder
-		for _, p := range skill.Paths(files) {
-			if !skill.IsText(files[p]) {
-				fmt.Fprintf(&b, "=== %s (binario, %d byte, non mostrato) ===\n", p, len(files[p]))
-				continue
-			}
-			fmt.Fprintf(&b, "=== %s ===\n%s\n", p, files[p])
-		}
-		return b.String(), nil
+		return b.String(), err
 	case "save_skill":
-		name, err := cleanName(a.Name)
-		if err != nil {
-			return "", err
-		}
-		if len(a.Files) == 0 {
-			return "", errors.New("nessun file indicato")
-		}
-		note := strings.TrimSpace(a.Note)
-		if note == "" {
-			note = "modificato dall'agente"
-		}
-		source := "mcp: " + t.Name
-		k, err := s.find(t, name)
-		if err != nil { // nuova skill
-			files := store.Files{}
-			for p, c := range a.Files {
-				files[p] = []byte(c)
-			}
-			if err := skill.Validate(files); err != nil {
-				return "", err
-			}
-			if _, err := s.st.CreateSkill(t.GroupID, name, note, source, files); err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("Skill «%s» creata (v1).", name), nil
-		}
-		vs, err := s.st.Versions(k.ID)
-		if err != nil {
-			return "", err
-		}
-		i := slices.IndexFunc(vs, func(v store.Version) bool { return v.ID == k.ActiveID })
-		files, err := s.st.Files(k.ID, vs[i].ID)
-		if err != nil {
-			return "", err
-		}
-		old := store.Files{}
-		for p, c := range files {
-			old[p] = c
-		}
-		for p, c := range a.Files {
-			files[p] = []byte(c)
-		}
-		if err := skill.Validate(files); err != nil {
-			return "", err
-		}
-		if skill.Same(old, files) {
-			return "", store.ErrUnchanged
-		}
-		if _, err := s.st.AddVersion(k.ID, note, source, files); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Nuova versione di «%s» salvata (v%d).", k.Name, vs[0].Number+1), nil
+		return s.saveSkill(t, a.Agent, a.Name, a.Files, a.Remove, a.Note)
+	case "read_skill", "list_versions", "activate_version", "copy_skill", "set_categories", "delete_skill", "restore_skill":
+	default:
+		return "", errUnknownTool
 	}
-	return "", errUnknownTool
+
+	k, err := s.find(a.Agent, a.Name, tool == "restore_skill")
+	if err != nil {
+		return "", err
+	}
+	switch tool {
+	case "copy_skill":
+		g, err := s.group(a.ToAgent)
+		if err == nil {
+			_, err = s.st.Copy(k.ID, g.ID)
+		}
+		return done(err, "Skill «%s» copiata in %s.", k.Name, g.Name)
+	case "set_categories":
+		var ids []int64
+		for _, n := range a.Categories {
+			c, err := s.category(n)
+			if err != nil {
+				return "", err
+			}
+			if !slices.Contains(ids, c.ID) {
+				ids = append(ids, c.ID)
+			}
+		}
+		return done(s.st.SetCategories(k.ID, ids), "Categorie di «%s» aggiornate.", k.Name)
+	case "delete_skill":
+		return done(s.st.Delete(k.ID), "Skill «%s» spostata nel cestino.", k.Name)
+	case "restore_skill":
+		return done(s.st.Restore(k.ID), "Skill «%s» recuperata.", k.Name)
+	}
+
+	vs, err := s.st.Versions(k.ID)
+	if err != nil {
+		return "", err
+	}
+	if tool == "list_versions" {
+		for _, v := range vs {
+			mark := ""
+			if v.ID == k.ActiveID {
+				mark = " [attiva]"
+			}
+			fmt.Fprintf(&b, "v%d%s · %s · %s · %s\n", v.Number, mark, v.CreatedAt.Local().Format("02/01/2006 15:04"), v.Source, v.Note)
+		}
+		return b.String(), nil
+	}
+	vid := k.ActiveID
+	if a.Version > 0 || tool == "activate_version" {
+		i := slices.IndexFunc(vs, func(v store.Version) bool { return v.Number == a.Version })
+		if i < 0 {
+			return "", fmt.Errorf("versione %d inesistente", a.Version)
+		}
+		vid = vs[i].ID
+	}
+	if tool == "activate_version" {
+		return done(s.st.Activate(k.ID, vid), "Ora «%s» usa la v%d.", k.Name, a.Version)
+	}
+	files, err := s.st.Files(k.ID, vid)
+	if err != nil {
+		return "", err
+	}
+	for _, p := range skill.Paths(files) {
+		if !skill.IsText(files[p]) {
+			fmt.Fprintf(&b, "=== %s (binario, %d byte, non mostrato) ===\n", p, len(files[p]))
+			continue
+		}
+		fmt.Fprintf(&b, "=== %s ===\n%s\n", p, files[p])
+	}
+	return b.String(), nil
+}
+
+func (s *Server) saveSkill(t store.Token, agent, rawName string, changed map[string]string, remove []string, note string) (string, error) {
+	g, err := s.group(agent)
+	if err != nil {
+		return "", err
+	}
+	name, err := cleanName(rawName)
+	if err != nil {
+		return "", err
+	}
+	if len(changed) == 0 && len(remove) == 0 {
+		return "", errors.New("nessun file indicato")
+	}
+	if note = strings.TrimSpace(note); note == "" {
+		note = "modificato dall'agente"
+	}
+	source := "mcp: " + t.Name
+	k, err := s.find(g.Name, name, false)
+	isNew := err != nil
+	files := store.Files{}
+	if !isNew {
+		if files, err = s.st.Files(k.ID, k.ActiveID); err != nil {
+			return "", err
+		}
+	}
+	old := maps.Clone(files)
+	for _, p := range remove {
+		if _, ok := files[p]; !ok {
+			return "", fmt.Errorf("file «%s» inesistente", p)
+		}
+		delete(files, p)
+	}
+	for p, c := range changed {
+		files[p] = []byte(c)
+	}
+	if err := skill.Validate(files); err != nil {
+		return "", err
+	}
+	if isNew {
+		if _, err := s.st.CreateSkill(g.ID, name, note, source, files); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Skill «%s» creata in %s (v1).", name, g.Name), nil
+	}
+	if skill.Same(old, files) {
+		return "", store.ErrUnchanged
+	}
+	if _, err := s.st.AddVersion(k.ID, note, source, files); err != nil {
+		return "", err
+	}
+	vs, err := s.st.Versions(k.ID)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Nuova versione di «%s» salvata (v%d).", k.Name, vs[0].Number), nil
 }

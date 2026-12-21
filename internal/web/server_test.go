@@ -357,8 +357,7 @@ func TestMCP(t *testing.T) {
 	st, srv, c, csrf := setup(t)
 	post(t, c, srv.URL+"/groups", url.Values{"csrf": {csrf}, "name": {"uno"}})
 	post(t, c, srv.URL+"/groups", url.Values{"csrf": {csrf}, "name": {"due"}})
-	groups, _ := st.Groups() // due, uno
-	_, body := post(t, c, srv.URL+"/tokens", url.Values{"csrf": {csrf}, "name": {"agente"}, "group": {itoa(groups[1].ID)}})
+	_, body := post(t, c, srv.URL+"/tokens", url.Values{"csrf": {csrf}, "name": {"agente"}})
 	m := regexp.MustCompile(`value="(sv_[^"]+)"`).FindSubmatch([]byte(body))
 	if m == nil {
 		t.Fatalf("token non mostrato: %s", body)
@@ -394,39 +393,59 @@ func TestMCP(t *testing.T) {
 		t.Fatal(out)
 	}
 	md := "---\nname: x\ndescription: prova\n---\ncorpo\n"
-	if out := tool("save_skill", map[string]any{"name": "x", "files": map[string]string{"SKILL.md": md}}); !strings.Contains(out, "creata") {
-		t.Fatal(out)
+	ok := func(name string, args map[string]any, want ...string) {
+		t.Helper()
+		out := tool(name, args)
+		if strings.Contains(out, `"isError":true`) {
+			t.Fatal(name, out)
+		}
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Fatal(name, "manca", w, out)
+			}
+		}
 	}
-	if out := tool("save_skill", map[string]any{"name": "x", "files": map[string]string{"SKILL.md": md}}); !strings.Contains(out, `"isError":true`) {
-		t.Fatal("senza modifiche dovrebbe fallire:", out)
+	ko := func(name string, args map[string]any) {
+		t.Helper()
+		if out := tool(name, args); !strings.Contains(out, `"isError":true`) {
+			t.Fatal(name, "doveva fallire:", out)
+		}
 	}
-	if out := tool("save_skill", map[string]any{"name": "x", "files": map[string]string{"extra.md": "altro"}, "note": "aggiunto"}); !strings.Contains(out, "v2") {
-		t.Fatal(out)
+	x := func(extra ...any) map[string]any {
+		m := map[string]any{"agent": "uno", "name": "x"}
+		for i := 0; i+1 < len(extra); i += 2 {
+			m[extra[i].(string)] = extra[i+1]
+		}
+		return m
 	}
-	if out := tool("save_skill", map[string]any{"name": "y", "files": map[string]string{"../fuga": "no"}}); !strings.Contains(out, `"isError":true`) {
-		t.Fatal("percorso non valido accettato:", out)
-	}
-	if out := tool("read_skill", map[string]any{"name": "X"}); !strings.Contains(out, "extra.md") || !strings.Contains(out, "corpo") {
-		t.Fatal(out)
-	}
-	if out := tool("read_skill", map[string]any{"name": "x", "version": 1}); strings.Contains(out, "extra.md") {
-		t.Fatal("la v1 non ha extra.md:", out)
-	}
-	if out := tool("list_skills", map[string]any{}); !strings.Contains(out, "prova") {
-		t.Fatal(out)
-	}
-	if out := tool("list_versions", map[string]any{"name": "x"}); !strings.Contains(out, "aggiunto") || !strings.Contains(out, "mcp: agente") {
-		t.Fatal(out)
-	}
-	// Il token vale solo per il suo gruppo.
-	other, _ := st.Skills(store.Filter{Group: groups[0].ID})
-	if len(other) != 0 {
-		t.Fatal("scritto nel gruppo sbagliato")
-	}
-	st.CreateSkill(groups[0].ID, "segreta", "n", "manuale", store.Files{"SKILL.md": []byte(md)})
-	if out := tool("read_skill", map[string]any{"name": "segreta"}); !strings.Contains(out, `"isError":true`) {
-		t.Fatal("lettura di un altro gruppo:", out)
-	}
+	files := func(p, c string) map[string]string { return map[string]string{p: c} }
+	ok("list_agents", map[string]any{}, "uno", "due")
+	ok("create_agent", map[string]any{"agent": "tre"})
+	ok("rename_agent", map[string]any{"agent": "tre", "new_name": "quattro"})
+	ok("save_skill", x("files", files("SKILL.md", md)), "creata")
+	ko("save_skill", x("files", files("SKILL.md", md)))
+	ok("save_skill", x("files", files("extra.md", "altro"), "note", "aggiunto"), "v2")
+	ko("save_skill", x("files", files("../fuga", "no")))
+	ko("save_skill", x("agent", "nessuno", "files", files("SKILL.md", md)))
+	ok("read_skill", x(), "extra.md", "corpo")
+	ok("list_versions", x(), "aggiunto", "mcp: agente")
+	ok("activate_version", x("version", 1))
+	ko("activate_version", x("version", 9))
+	ok("save_skill", x("files", files("b.md", "b")), "v3") // numero dopo il ripristino della v1
+	ok("save_skill", x("remove_files", []string{"b.md"}), "v4")
+	ko("save_skill", x("remove_files", []string{"SKILL.md"}))
+	ok("create_category", map[string]any{"category": "lavoro"})
+	ok("set_categories", x("categories", []string{"Lavoro"}))
+	ok("list_skills", map[string]any{"category": "lavoro"}, "uno / x", "prova")
+	ok("copy_skill", x("to_agent", "quattro"))
+	ko("delete_agent", map[string]any{"agent": "quattro"})
+	ok("delete_skill", x())
+	ko("read_skill", x())
+	ok("list_skills", map[string]any{"trash": true}, "uno / x")
+	ok("restore_skill", x())
+	ok("read_skill", x(), "corpo")
+	ok("delete_category", map[string]any{"category": "lavoro"})
+	ok("delete_agent", map[string]any{"agent": "due"})
 	// Revoca.
 	toks, _ := st.Tokens()
 	post(t, c, srv.URL+"/tokens/"+itoa(toks[0].ID)+"/delete", url.Values{"csrf": {csrf}})
