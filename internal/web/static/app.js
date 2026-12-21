@@ -474,6 +474,20 @@ $$("details.folder").forEach((d) => {
   });
 });
 
+// ---------- Grafo: da una skill si torna dove si era ----------
+
+try {
+  const params = new URLSearchParams(location.search);
+  if (params.get("view") === "graph") sessionStorage.setItem("sv-graph", location.pathname + location.search);
+  else if (!params.get("s")) sessionStorage.removeItem("sv-graph");
+  const back = $(".tograph");
+  const saved = sessionStorage.getItem("sv-graph");
+  if (back && saved?.startsWith("/?")) {
+    back.href = saved;
+    back.hidden = false;
+  }
+} catch { /* senza memoria di sessione resta il tasto indietro del browser */ }
+
 // ---------- Menu sul telefono ----------
 
 $("#burger")?.addEventListener("click", () => document.body.classList.toggle("nav-open"));

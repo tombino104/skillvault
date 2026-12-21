@@ -448,6 +448,37 @@ func TestMCP(t *testing.T) {
 	}
 }
 
+func TestGraph(t *testing.T) {
+	st, srv, c, _ := setup(t)
+	g, _ := st.CreateGroup("uno")
+	two, _ := st.CreateGroup("due")
+	st.CreateCategory("lavoro")
+	cats, _ := st.Categories()
+	st.SetGroupCategory(g, cats[0].ID)
+	md := store.Files{"SKILL.md": []byte("x")}
+	a, _ := st.CreateSkill(g, "alfa", "n", "manuale", md)
+	st.CreateSkill(two, "beta", "n", "manuale", md)
+	get := func(u string) string {
+		res, err := c.Get(srv.URL + u)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatal(u, err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		if !strings.Contains(string(b), "</html>") {
+			t.Fatal("pagina incompleta", u)
+		}
+		return string(b)
+	}
+	if b := get("/?view=graph"); !strings.Contains(b, ">alfa</text>") || !strings.Contains(b, ">beta</text>") || !strings.Contains(b, `href="/?s=`+itoa(a)+`"`) {
+		t.Fatal("grafo completo")
+	}
+	for _, u := range []string{"/?view=graph&c=" + itoa(cats[0].ID), "/?view=graph&g=" + itoa(g)} {
+		if b := get(u); !strings.Contains(b, ">alfa</text>") || strings.Contains(b, ">beta</text>") {
+			t.Fatal("filtro del grafo", u)
+		}
+	}
+}
+
 func TestAssetsVersioned(t *testing.T) {
 	_, srv, c, _ := setup(t)
 	res, _ := c.Get(srv.URL + "/")

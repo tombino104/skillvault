@@ -1,0 +1,23 @@
+{{define "graph"}}
+<div class="title">
+  <h1>{{if .Agent}}{{.Agent.Name}}{{else if .Category}}{{.Category.Name}}{{else}}Tutte le skill{{end}}</h1>
+  <span class="grow"></span>
+  <a class="button" href="{{.URL "view" ""}}">{{template "i-list"}}Elenco</a>
+</div>
+<p class="meta">Clicca una skill per modificarla, un agente o una categoria per restringere. Le linee tratteggiate uniscono le copie di una skill.</p>
+{{with .Graph}}{{if .Nodes}}
+<div class="graph">
+<svg width="{{.W}}" height="{{.H}}" viewBox="0 0 {{.W}} {{.H}}" role="group" aria-label="Grafo delle skill">
+  {{range .Edges}}<path class="edge c{{.Color}}{{if .Copy}} copy{{end}}" d="{{.D}}"/>{{end}}
+  {{range .Nodes}}<a href="{{.URL}}" class="gnode {{.Kind}} c{{.Color}}">
+    <title>{{.Full}}</title>
+    <svg x="{{.X}}" y="{{.Y}}" width="210" height="34">
+      <rect x="1" y="1" width="208" height="32" rx="9"/>
+      <text x="12" y="22">{{.Label}}</text>
+      {{if .Sub}}<text class="sub" x="198" y="22" text-anchor="end">{{.Sub}}</text>{{end}}
+    </svg>
+  </a>{{end}}
+</svg>
+</div>
+{{else}}<p class="empty">Qui non c'è ancora niente da disegnare.</p>{{end}}{{end}}
+{{end}}

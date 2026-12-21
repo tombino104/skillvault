@@ -4,26 +4,24 @@
 {{template "palette"}}
 {{template "toast" .}}
 <div class="drop" id="drop" hidden><p>Rilascia qui un file .md o .zip per importarlo</p><small id="drop-where"></small></div>
-<main class="{{if .Detail}}view-detail{{else}}view-list{{end}}">
+<main class="{{if .Graphing}}view-graph{{else if .Detail}}view-detail{{else}}view-list{{end}}">
 <div class="resizer" data-var="--w1" role="separator" aria-orientation="vertical" aria-label="Larghezza degli agenti" tabindex="0"></div>
 <div class="resizer" data-var="--w2" role="separator" aria-orientation="vertical" aria-label="Larghezza dell'elenco" tabindex="0"></div>
 
 <nav>
   <ul class="top">
     <li><a href="{{.URL "g" 0 "c" 0 "trash" ""}}" {{if and (not .Filter.Group) (not .Filter.Category) (not .Filter.Deleted)}}class="on"{{end}}>{{template "i-grid"}}Tutte le skill <span>{{.Total}}</span></a></li>
+    <li><a href="{{if .Graphing}}{{.URL "view" ""}}{{else}}{{.URL "view" "graph" "s" "" "trash" "" "q" ""}}{{end}}" {{if .Graphing}}class="on"{{end}}>{{template "i-graph"}}Vista a grafo</a></li>
   </ul>
   <div class="tree">
   <h2>Agenti</h2>
-  {{range .Folders}}{{$f := .}}
+  {{range .Folders}}
   <details class="folder" data-folder="{{.ID}}" {{if .Open}}open data-keep{{end}}>
-    <summary>{{.Name}} <span>{{len .Agents}}</span></summary>
+    <summary><b>{{.Name}}</b> <span title="skill">{{.Count}}</span></summary>
     <ul>
       {{if .ID}}<li><a href="{{$.URL "c" .ID "g" 0 "trash" ""}}" {{if eq $.Filter.Category .ID}}class="on"{{end}}>{{template "i-grid"}}Tutta la categoria <span>{{.Count}}</span></a></li>{{end}}
       {{range .Agents}}<li><a href="{{$.URL "g" .ID "c" 0 "trash" ""}}" {{if eq $.Filter.Group .ID}}class="on"{{end}}>{{template "i-bot"}}{{.Name}} <span>{{.Count}}</span></a></li>{{end}}
     </ul>
-    {{if .ID}}<form method="post" action="/categories/{{$f.ID}}/delete" data-confirm="Eliminare la categoria “{{$f.Name}}”? Gli agenti e le skill restano.">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="quiet">Elimina categoria</button>
-    </form>{{end}}
   </details>
   {{end}}
   <details class="add" {{if not .Groups}}open{{end}}>
@@ -61,6 +59,12 @@
       </form>{{end}}
       <form method="post" action="/groups/{{.ID}}/delete" data-confirm="Eliminare l'agente vuoto “{{.Name}}”?">
         <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Elimina agente</button>
+      </form>
+    </details>{{end}}
+    {{if and .Category (not .Agent)}}<details class="manage">
+      <summary>Gestisci categoria</summary>
+      <form method="post" action="/categories/{{.Category.ID}}/delete" data-confirm="Eliminare la categoria “{{.Category.Name}}”? Gli agenti e le skill restano.">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Elimina categoria</button>
       </form>
     </details>{{end}}
   </div>
@@ -120,8 +124,10 @@
 </section>
 
 <article>
-{{with .Detail}}
+{{if .Graphing}}{{template "graph" .}}
+{{else}}{{with .Detail}}
   <a class="back" href="{{$.URL "s" ""}}">← Elenco</a>
+  <a class="button tograph" href="#" hidden>← Torna al grafo</a>
   <div class="title">
     <h1>{{.Name}}</h1>
     <span class="tag">{{.Group}}</span>
@@ -269,7 +275,7 @@
     {{if .Groups}}<p>Scegli una skill dall'elenco, oppure creane una nuova.</p><p><small>Premi <kbd>/</kbd> per cercare.</small></p>
     {{else}}<p>Per iniziare crea un agente.</p><p><small>Poi crei o importi le sue skill.</small></p>{{end}}
   </div>
-{{end}}
+{{end}}{{end}}
 </article>
 </main>
 </body>
@@ -331,6 +337,7 @@
 {{define "i-left"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg>{{end}}
 {{define "i-list"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>{{end}}
 {{define "i-full"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>{{end}}
+{{define "i-graph"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3M12 12v6h3"/></svg>{{end}}
 {{define "i-grid"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>{{end}}
 {{define "i-bot"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14v10H5zM12 9V5H9M2 14h3M19 14h3M9 13v2M15 13v2"/></svg>{{end}}
 {{define "i-trash"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>{{end}}

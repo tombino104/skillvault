@@ -357,6 +357,8 @@ type page struct {
 	Agent      *store.Group    // agente scelto
 	Category   *store.Category // categoria scelta, o quella dell'agente
 	Detail     *detail
+	Graphing   bool // vista a grafo al posto di elenco e scheda
+	Graph      *graph
 }
 
 type detail struct {
@@ -450,6 +452,9 @@ func (p page) URL(kv ...any) string {
 	if p.Filter.Recent {
 		q.Set("o", "recent")
 	}
+	if p.Graphing {
+		q.Set("view", "graph")
+	}
 	for i := 0; i+1 < len(kv); i += 2 {
 		k, v := fmt.Sprint(kv[i]), fmt.Sprint(kv[i+1])
 		if v == "" || v == "0" {
@@ -495,7 +500,12 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 		s.fail(w, err)
 		return
 	}
-	if id := num(q.Get("s")); id > 0 {
+	id := num(q.Get("s"))
+	if q.Get("view") == "graph" && id == 0 && !p.Filter.Deleted {
+		p.Graphing = true
+		p.Graph = drawGraph(p, p.Skills)
+	}
+	if id > 0 {
 		if p.Detail, err = s.detail(id, q); err != nil {
 			s.fail(w, err)
 			return
