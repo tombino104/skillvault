@@ -82,6 +82,11 @@
     <a href="{{.URL "o" "recent"}}" {{if .Filter.Recent}}class="on"{{end}}>Più recenti</a>
     {{if and .Skills (not .Filter.Deleted)}}<label class="selall"><input type="checkbox" id="selall"> Tutte</label>{{end}}
   </div>
+  {{if and .Filter.Deleted .Skills}}
+  <form method="post" action="/trash/empty" class="emptytrash" data-confirm="Eliminare per sempre tutte le skill nel cestino, con la loro cronologia? Prima viene salvato un backup di sicurezza.">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Svuota cestino</button>
+  </form>
+  {{end}}
   <ul id="skills">
     {{range .Skills}}<li>
       {{if not $.Filter.Deleted}}<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="bulk" aria-label="Seleziona {{.Name}}">{{end}}

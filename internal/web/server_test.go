@@ -480,6 +480,37 @@ func TestGraph(t *testing.T) {
 	}
 }
 
+func TestEmptyTrash(t *testing.T) {
+	st, srv, c, csrf := setup(t)
+	g, _ := st.CreateGroup("uno")
+	md := store.Files{"SKILL.md": []byte("---\nname: a\ndescription: d\n---\n")}
+	keep, _ := st.CreateSkill(g, "resta", "n", "manuale", md)
+	gone, _ := st.CreateSkill(g, "via", "n", "manuale", md)
+	st.Delete(gone)
+	if err := st.DeleteGroup(g); err != store.ErrNotEmpty {
+		t.Fatal(err)
+	}
+	code, b := post(t, c, srv.URL+"/trash/empty", url.Values{"csrf": {csrf}})
+	if code != 200 || !strings.Contains(b, "Cestino svuotato") {
+		t.Fatal(code, b)
+	}
+	if l, _ := st.Skills(store.Filter{Deleted: true}); len(l) != 0 {
+		t.Fatal("cestino non vuoto:", l)
+	}
+	if l, _ := st.Skills(store.Filter{Group: g}); len(l) != 1 || l[0].Name != "resta" {
+		t.Fatal(l)
+	}
+	st.Delete(keep)
+	st.EmptyTrash()
+	if err := st.DeleteGroup(g); err != nil {
+		t.Fatal("l'agente ora si elimina:", err)
+	}
+	res, _ := c.Get(srv.URL + "/account")
+	if p, _ := io.ReadAll(res.Body); !strings.Contains(string(p), "-sicurezza.db") {
+		t.Fatal("manca il backup di sicurezza")
+	}
+}
+
 func TestSplitAndBackup(t *testing.T) {
 	st, srv, c, csrf := setup(t)
 	g, _ := st.CreateGroup("researcher")

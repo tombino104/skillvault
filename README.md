@@ -20,7 +20,7 @@
 
 - Ogni agente ha le proprie skill; copia da un agente all'altro.
 - Versioni: confronto, riattivazione, esportazione zip. Importazione di `SKILL.md` o zip.
-- Categorie che raggruppano gli agenti, menu ad albero, pannelli richiudibili e skill a schermo intero, ricerca, cestino recuperabile.
+- Categorie che raggruppano gli agenti, menu ad albero, pannelli richiudibili e skill a schermo intero, ricerca, cestino recuperabile e svuotabile (con backup automatico prima).
 - Editor con anteprima Markdown e campi per nome e descrizione.
 - Se la stessa skill esiste in più agenti, l'elenco lo dice; si confrontano le copie e si porta il contenuto dall'una all'altra.
 - Selezione di più skill per copiarle in più agenti o spostarle nel cestino (con «annulla»).
@@ -99,7 +99,7 @@ Serve in fase di configurazione: un agente AI scrive e organizza le skill per te
 2. Strumenti:
    - agenti: `list_agents`, `create_agent`, `rename_agent`, `delete_agent` (solo se senza skill);
    - categorie (raggruppano gli agenti): `list_categories`, `create_category`, `delete_category`, `set_agent_category`;
-   - skill: `list_skills`, `read_skill`, `save_skill`, `copy_skill`, `delete_skill` (cestino), `restore_skill`;
+   - skill: `list_skills`, `read_skill`, `save_skill`, `copy_skill`, `delete_skill` (cestino), `restore_skill`, `empty_trash`;
    - versioni: `list_versions`, `activate_version`.
 3. Non può toccare l'account né i token. Le versioni salvate riportano `mcp: <nome token>` come origine.
 

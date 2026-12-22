@@ -437,6 +437,34 @@ func (s *Store) Restore(id int64) error {
 	return affected(s.db.Exec(`UPDATE skills SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL`, id))
 }
 
+// EmptyTrash elimina per sempre le skill nel cestino, con la loro cronologia.
+func (s *Store) EmptyTrash() (int64, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	const gone = `(SELECT id FROM skills WHERE deleted_at IS NOT NULL)`
+	for _, q := range []string{
+		`DELETE FROM files WHERE version_id IN (SELECT id FROM versions WHERE skill_id IN ` + gone + `)`,
+		`DELETE FROM versions WHERE skill_id IN ` + gone,
+		`DELETE FROM skill_categories WHERE skill_id IN ` + gone,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return 0, err
+		}
+	}
+	r, err := tx.Exec(`DELETE FROM skills WHERE deleted_at IS NOT NULL`)
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
 // --- account ---
 
 // Account restituisce l'utente; il secondo valore dice se esiste.

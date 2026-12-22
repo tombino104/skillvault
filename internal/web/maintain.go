@@ -163,6 +163,19 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) (string, 
 	return "/account", s.st.RestoreBackup(tmp.Name())
 }
 
+// purgeTrash svuota il cestino, dopo un backup di sicurezza.
+func (s *Server) purgeTrash() (int64, error) {
+	if err := s.makeBackup("sicurezza"); err != nil {
+		return 0, err
+	}
+	return s.st.EmptyTrash()
+}
+
+func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request) (string, error) {
+	_, err := s.purgeTrash()
+	return "/?trash=1", err
+}
+
 func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request, _ session) {
 	p, err := s.backupPath(r.PathValue("name"))
 	if err != nil {

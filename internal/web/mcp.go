@@ -161,6 +161,7 @@ var mcpTools = []map[string]any{
 		"agent": agentArg, "name": nameArg, "version": map[string]any{"type": "integer"}}, "agent", "name", "version"),
 	tool("copy_skill", "Copia una skill in un altro agente.", map[string]any{"agent": agentArg, "name": nameArg, "to_agent": str("agente di destinazione")}, "agent", "name", "to_agent"),
 	tool("delete_skill", "Sposta una skill nel cestino.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
+	tool("empty_trash", "Elimina per sempre tutte le skill nel cestino (prima salva un backup). Chiedi conferma all'utente.", map[string]any{}),
 	tool("restore_skill", "Recupera una skill dal cestino.", map[string]any{"agent": agentArg, "name": nameArg}, "agent", "name"),
 }
 
@@ -344,6 +345,9 @@ func (s *Server) callTool(t store.Token, tool string, raw json.RawMessage) (stri
 		return b.String(), err
 	case "save_skill":
 		return s.saveSkill(t, a.Agent, a.Name, a.Files, a.Remove, a.Note)
+	case "empty_trash":
+		n, err := s.purgeTrash()
+		return done(err, "Cestino svuotato: %d skill eliminate.", n)
 	case "read_skill", "list_versions", "activate_version", "copy_skill", "delete_skill", "restore_skill":
 	default:
 		return "", errUnknownTool
