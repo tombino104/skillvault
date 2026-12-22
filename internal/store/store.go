@@ -71,7 +71,7 @@ type Category struct {
 type Skill struct {
 	ID, GroupID, ActiveID int64
 	Name, Group           string
-	ActiveNumber          int
+	ActiveNumber, Latest  int // versione attiva e ultima creata
 	Deleted               bool
 	Preview               string // inizio di SKILL.md della versione attiva
 	Updated               time.Time
@@ -256,7 +256,8 @@ func (s *Store) SetGroupCategory(groupID, categoryID int64) error {
 
 // --- skill ---
 
-const skillSelect = `SELECT k.id, k.group_id, k.name, g.name, k.active_version_id, v.number, k.deleted_at IS NOT NULL,
+const skillSelect = `SELECT k.id, k.group_id, k.name, g.name, k.active_version_id, v.number,
+	(SELECT MAX(number) FROM versions WHERE skill_id=k.id), k.deleted_at IS NOT NULL,
 	COALESCE((SELECT substr(CAST(content AS TEXT), 1, 1500) FROM files WHERE version_id=k.active_version_id AND path='SKILL.md'), ''),
 	(SELECT MAX(created_at) FROM versions WHERE skill_id=k.id),
 	COALESCE((SELECT group_concat(g2.name, ', ') FROM skills k2 JOIN groups g2 ON g2.id=k2.group_id
@@ -268,7 +269,7 @@ type scanner interface{ Scan(...any) error }
 func scanSkill(r scanner) (Skill, error) {
 	var k Skill
 	var upd string
-	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Deleted, &k.Preview, &upd, &k.Also)
+	err := r.Scan(&k.ID, &k.GroupID, &k.Name, &k.Group, &k.ActiveID, &k.ActiveNumber, &k.Latest, &k.Deleted, &k.Preview, &upd, &k.Also)
 	k.Updated, _ = time.Parse(time.RFC3339, upd)
 	return k, wrap(err)
 }

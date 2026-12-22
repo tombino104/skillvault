@@ -4,9 +4,12 @@
 {{template "palette"}}
 {{template "toast" .}}
 <div class="settings">
-  <p><a href="/">← Torna alle skill</a></p>
+  <aside>
+  <a href="/">← Torna alle skill</a>
   <h1>Impostazioni</h1>
   <nav class="jump"><a href="#look">Aspetto</a><a href="#backup">Backup</a><a href="#fix">Manutenzione</a><a href="#mcp">Agenti AI</a><a href="#me">Account</a></nav>
+  </aside>
+  <div>
 
   <section class="card" id="look">
     <h2>Aspetto</h2>
@@ -19,9 +22,10 @@
       <button type="button" data-theme-set="nord">Nord</button>
       <button type="button" data-theme-set="solarized">Solarized</button>
     </div>
-    <p>Colore</p>
+    <p>Colore della versione attiva</p>
     <div class="swatches">
-      <button type="button" data-accent-set="blue" style="--c:#7aa2f7" aria-label="Blu"></button>
+      <button type="button" data-accent-set="brass" style="--c:#c79a3c" aria-label="Ottone"></button>
+      <button type="button" data-accent-set="blue" style="--c:#5f82dc" aria-label="Blu"></button>
       <button type="button" data-accent-set="green" style="--c:#6fbf73" aria-label="Verde"></button>
       <button type="button" data-accent-set="violet" style="--c:#b392f0" aria-label="Viola"></button>
       <button type="button" data-accent-set="orange" style="--c:#f0a35e" aria-label="Arancio"></button>
@@ -63,12 +67,12 @@
   </section>
 
   <section class="card" id="fix">
-    <h2>Manutenzione: dividi le skill impacchettate</h2>
+    <h2>Manutenzione</h2>
     {{if .Fixes}}
-    <p class="empty">Ogni file .md con un proprio <code>name</code> diventa una skill; il resto resta in «indice» e i riferimenti vengono aggiornati. La skill originale va nel cestino e prima si fa un backup.</p>
+    <p class="empty">Queste skill ne contengono altre. Dividendole, ogni file .md con un proprio <code>name</code> diventa una skill; il resto resta in «indice» e i riferimenti vengono aggiornati. La skill originale va nel cestino e prima si fa un backup.</p>
     <ul class="bullets">{{range .Fixes}}<li>{{.Text}}</li>{{end}}</ul>
     <form method="post" action="/fix" data-confirm="Sistemare le skill elencate?"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Dividi e sistema</button></form>
-    {{else}}<p class="empty">Niente da sistemare.</p>{{end}}
+    {{else}}<p class="empty">Niente da sistemare: nessuna skill ne contiene altre.</p>{{end}}
   </section>
 
   <section class="card" id="mcp">
@@ -101,6 +105,7 @@
     </form>
     <p class="empty">Password dimenticata: riavvia l'app con <code>SKILLVAULT_RESET_ACCOUNT=1</code> insieme a <code>SKILLVAULT_USER</code> e <code>SKILLVAULT_PASSWORD</code>, poi togli la prima variabile.</p>
   </section>
+  </div>
 </div>
 </body>
 </html>

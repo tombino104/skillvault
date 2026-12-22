@@ -374,7 +374,7 @@ let palShown = [];
 let palSel = 0;
 
 const ACTIONS = [
-  { K: "azione", L: "Nuova skill", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("+ Nuova skill")); if (d) { d.open = true; $("input", d)?.focus(); } } },
+  { K: "azione", L: "Nuova skill", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("Nuova skill")); if (d) { d.open = true; $("input", d)?.focus(); } } },
   { K: "azione", L: "Importa un file", run: () => { const d = $$("details").find((x) => x.textContent.trim().startsWith("Importa")); if (d) { d.open = true; } } },
   { K: "azione", L: "Cestino", U: "/?trash=1" },
   { K: "azione", L: "Impostazioni", U: "/account" },
@@ -660,6 +660,14 @@ if (gbox) {
   // Dopo un trascinamento il rilascio non deve aprire il nodo.
   svg.addEventListener("click", (e) => { if (moved > 4) { e.preventDefault(); moved = 0; } }, true);
   svg.addEventListener("dragstart", (e) => e.preventDefault());
+}
+
+// ---------- Righello delle versioni: si apre sulla versione mostrata ----------
+
+const here = $(".ruler .here");
+if (here) {
+  const ruler = here.parentElement;
+  ruler.scrollLeft = here.offsetLeft - ruler.clientWidth / 2;
 }
 
 // ---------- Menu sul telefono ----------

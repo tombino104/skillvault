@@ -21,14 +21,12 @@ type node struct {
 	X, Y                   int
 	Kind, Label, Sub, Full string
 	URL                    string
-	Color                  int
 	Empty                  bool // agente senza skill
 }
 
 type edge struct {
-	D     string
-	Color int
-	Copy  bool // collega due copie della stessa skill
+	D    string
+	Copy bool // collega due copie della stessa skill
 }
 
 type column struct {
@@ -54,7 +52,7 @@ func short(s string, n int) string {
 func link(a, b node) edge {
 	x1, y1, x2, y2 := a.X+nodeW, a.Y+nodeH/2, b.X, b.Y+nodeH/2
 	m := (x1 + x2) / 2
-	return edge{D: fmt.Sprintf("M%d %d C%d %d %d %d %d %d", x1, y1, m, y1, m, y2, x2, y2), Color: a.Color}
+	return edge{D: fmt.Sprintf("M%d %d C%d %d %d %d %d %d", x1, y1, m, y1, m, y2, x2, y2)}
 }
 
 // drawGraph dispone quello che i filtri mostrano: tutto, una categoria o un agente.
@@ -79,13 +77,9 @@ func drawGraph(p page, skills []store.Skill) *graph {
 		return n
 	}
 	copies := map[string][]node{}
-	for i, f := range p.Folders {
+	for _, f := range p.Folders {
 		if p.Filter.Category > 0 && f.ID != p.Filter.Category {
 			continue
-		}
-		color := i % 6
-		if f.ID == 0 {
-			color = 6
 		}
 		var agents []node
 		for _, a := range f.Agents {
@@ -96,7 +90,7 @@ func drawGraph(p page, skills []store.Skill) *graph {
 			var leaves []node
 			for _, k := range byGroup[a.ID] {
 				n := add(node{X: x(2), Y: y, Kind: "skill", Label: short(k.Name, 22), Sub: fmt.Sprintf("v%d", k.ActiveNumber),
-					Full: k.Name, URL: skillURL(k.ID), Color: color})
+					Full: k.Name, URL: skillURL(k.ID)})
 				leaves = append(leaves, n)
 				key := strings.ToLower(k.Name)
 				copies[key] = append(copies[key], n)
@@ -110,7 +104,7 @@ func drawGraph(p page, skills []store.Skill) *graph {
 				sum = "vuoto"
 			}
 			an := add(node{X: x(1), Y: (top + y - rowH) / 2, Kind: "agent", Label: short(a.Name, 20), Full: a.Name, Sub: sum, Empty: len(leaves) == 0,
-				URL: p.URL("g", a.ID, "c", 0, "s", ""), Color: color})
+				URL: p.URL("g", a.ID, "c", 0, "s", "")})
 			for _, l := range leaves {
 				g.Edges = append(g.Edges, link(an, l))
 			}
@@ -121,7 +115,7 @@ func drawGraph(p page, skills []store.Skill) *graph {
 		}
 		if depth == 2 {
 			cn := add(node{X: x(0), Y: (agents[0].Y + agents[len(agents)-1].Y) / 2, Kind: "category",
-				Label: short(f.Name, 24), Full: f.Name, URL: p.URL("c", f.ID, "g", 0), Color: color})
+				Label: short(f.Name, 24), Full: f.Name, URL: p.URL("c", f.ID, "g", 0)})
 			for _, a := range agents {
 				g.Edges = append(g.Edges, link(cn, a))
 			}
@@ -132,7 +126,7 @@ func drawGraph(p page, skills []store.Skill) *graph {
 		for i := 1; i < len(list); i++ {
 			a, b := list[i-1], list[i]
 			xr, y1, y2 := a.X+nodeW, a.Y+nodeH/2, b.Y+nodeH/2
-			g.Edges = append(g.Edges, edge{D: fmt.Sprintf("M%d %d C%d %d %d %d %d %d", xr, y1, xr+40, y1, xr+40, y2, xr, y2), Color: a.Color, Copy: true})
+			g.Edges = append(g.Edges, edge{D: fmt.Sprintf("M%d %d C%d %d %d %d %d %d", xr, y1, xr+40, y1, xr+40, y2, xr, y2), Copy: true})
 		}
 	}
 	return g

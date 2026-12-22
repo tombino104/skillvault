@@ -4,7 +4,7 @@
   const r = document.documentElement;
   const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
   r.dataset.theme = get("sv-theme", "auto");
-  r.dataset.accent = get("sv-accent", "blue");
+  r.dataset.accent = get("sv-accent", "brass");
   r.dataset.size = get("sv-size", "medium");
   for (const v of ["--w1", "--w2"]) {
     const px = parseInt(get("sv" + v, ""), 10);

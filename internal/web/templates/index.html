@@ -10,12 +10,11 @@
 
 <nav>
   <ul class="top">
-    <li><a href="{{.URL "g" 0 "c" 0 "trash" ""}}" {{if and (not .Filter.Group) (not .Filter.Category) (not .Filter.Deleted)}}class="on"{{end}}>{{template "i-grid"}}Tutte le skill <span>{{.Total}}</span></a></li>
+    <li><a href="{{.URL "g" 0 "c" 0 "trash" ""}}" {{if and (not .Graphing) (not .Filter.Group) (not .Filter.Category) (not .Filter.Deleted)}}class="on"{{end}}>{{template "i-grid"}}Tutte le skill <span>{{.Total}}</span></a></li>
     <li><a href="{{if .Graphing}}{{.URL "view" ""}}{{else}}{{.URL "view" "graph" "s" "" "trash" "" "q" ""}}{{end}}" {{if .Graphing}}class="on"{{end}}>{{template "i-graph"}}Vista a grafo</a></li>
   </ul>
   <div class="tree">
-  <h2>Agenti</h2>
-  {{if .Categories}}<p class="hint">Trascina un agente su una categoria per spostarlo.</p>
+  {{if .Categories}}
   <form method="post" action="" id="move" hidden><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="category"></form>{{end}}
   {{range .Folders}}
   <details class="folder" data-folder="{{.ID}}" {{if .Open}}open data-keep{{end}}>
@@ -26,6 +25,7 @@
     </ul>
   </details>
   {{end}}
+  <div class="adds">
   <details class="add" {{if not .Groups}}open{{end}}>
     <summary>+ Nuovo agente</summary>
     <form method="post" action="/groups">
@@ -43,10 +43,11 @@
     </form>
   </details>
   </div>
+  </div>
   <p class="trash"><a href="{{if .Filter.Deleted}}/{{else}}/?trash=1{{end}}" {{if .Filter.Deleted}}class="on"{{end}}>{{template "i-trash"}}Cestino</a></p>
 </nav>
 
-<section class="list">
+<section class="list{{if .Filter.Deleted}} trashed{{end}}">
   <div class="where">
     <p>{{if .Filter.Deleted}}<strong>Cestino</strong>{{else if .Agent}}{{with .Category}}{{.Name}} › {{end}}<strong>{{.Agent.Name}}</strong>{{else if .Category}}<strong>{{.Category.Name}}</strong>{{else}}<strong>Tutte le skill</strong>{{end}}</p>
     {{template "manage" .}}
@@ -54,7 +55,7 @@
   {{if and .Groups (not .Filter.Deleted)}}
   <div class="newbar">
   <details class="new">
-    <summary class="button primary">+ Nuova skill</summary>
+    <summary class="button primary">Nuova skill</summary>
     <form method="post" action="/skills">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input name="name" placeholder="nome-skill" aria-label="Nome della skill" required maxlength="80">
@@ -74,23 +75,23 @@
   </details>
   </div>
   {{end}}
+  <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Cerca nel nome e in tutti i file" aria-label="Cerca"
+    hx-get="{{.URL "q" ""}}" hx-trigger="input changed delay:250ms, search" hx-target="#skills" hx-select="#skills" hx-swap="outerHTML">
   <div class="sort">
     <a href="{{.URL "o" ""}}" {{if not .Filter.Recent}}class="on"{{end}}>Per nome</a>
     <a href="{{.URL "o" "recent"}}" {{if .Filter.Recent}}class="on"{{end}}>Più recenti</a>
+    {{if and .Skills (not .Filter.Deleted)}}<label class="selall"><input type="checkbox" id="selall"> Tutte</label>{{end}}
   </div>
-  {{if and .Skills (not .Filter.Deleted)}}<label class="selall"><input type="checkbox" id="selall"> Seleziona tutte</label>{{end}}
-  <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Cerca nel nome e in tutti i file" aria-label="Cerca"
-    hx-get="{{.URL "q" ""}}" hx-trigger="input changed delay:250ms, search" hx-target="#skills" hx-select="#skills" hx-swap="outerHTML">
   <ul id="skills">
     {{range .Skills}}<li>
       {{if not $.Filter.Deleted}}<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="bulk" aria-label="Seleziona {{.Name}}">{{end}}
       <a href="{{$.URL "s" .ID}}" {{if and $.Detail (eq $.Detail.ID .ID)}}class="on"{{end}}>
-      <strong>{{.Name}}</strong> <span class="tag">v{{.ActiveNumber}}</span>
+      <span class="sk"><strong>{{.Name}}</strong><span class="num">v{{.ActiveNumber}}</span></span>
       {{with desc .Preview}}<span class="desc">{{.}}</span>{{end}}
-      <small>{{if not $.Agent}}{{.Group}} · {{end}}{{ago .Updated}}</small>
+      <span class="sub"><small>{{if not $.Agent}}{{.Group}} · {{end}}{{ago .Updated}}</small>{{template "track" .}}</span>
       {{with index $.Hits .ID}}<small class="hit">{{.}}</small>{{end}}
-      {{if .Also}}<small class="also">anche in: {{.Also}}</small>{{end}}
-    </a></li>{{else}}<li class="empty">Nessuna skill.</li>{{end}}
+      {{if .Also}}<small>anche in {{.Also}}</small>{{end}}
+    </a></li>{{else}}<li class="empty">{{if .Filter.Query}}Nessuna skill contiene «{{.Filter.Query}}».{{else if .Filter.Deleted}}Il cestino è vuoto.{{else if .Groups}}Ancora nessuna skill qui. Creane una o importa un file .md o .zip.{{else}}Prima crea un agente dal menu.{{end}}</li>{{end}}
   </ul>
   {{if not .Filter.Deleted}}
   <form method="post" action="/bulk" id="bulk" class="bulkbar" hidden>
@@ -112,19 +113,21 @@
 {{else}}{{with .Detail}}
   <a class="back" href="{{$.URL "s" ""}}">← Elenco</a>
   <a class="button tograph" href="#" hidden>← Torna al grafo</a>
+  <p class="crumb">{{.Group}}</p>
   <div class="title">
-    <h1>{{.Name}}</h1>
-    <span class="tag">{{.Group}}</span>
-    <span class="tag {{if eq .Version.ID .ActiveID}}active{{end}}">v{{.Version.Number}}{{if eq .Version.ID .ActiveID}} attiva{{end}}</span>
+    <h1 class="id">{{.Name}}</h1>
     <span class="grow"></span>
-    <button type="button" id="full" class="hide-sm" aria-pressed="false" title="Schermo intero (Esc per uscire)">{{template "i-full"}}<span>Schermo intero</span></button>
+    <button type="button" id="full" class="hide-sm" aria-pressed="false" title="Schermo intero (Esc per uscire)">{{template "i-full"}}Schermo intero</button>
     <a class="button" href="#history">Cronologia</a>
-    <a class="button" href="/skills/{{.ID}}/export?v={{.Version.ID}}">Esporta zip (v{{.Version.Number}})</a>
+    <a class="button" href="/skills/{{.ID}}/export?v={{.Version.ID}}">Esporta v{{.Version.Number}}</a>
   </div>
-  <p class="meta">{{with desc .Preview}}{{.}} · {{end}}modificata {{ago .Updated}}{{if .Also}} · anche in {{.Also}}{{end}}</p>
+  <p class="meta">Modificata {{ago .Updated}}{{if .Also}}. Anche in {{.Also}}{{end}}</p>
+  <div class="ruler" role="group" aria-label="Versioni, dalla prima all'ultima">
+    {{range oldest .Rows}}<a href="{{$.URL "s" $.Detail.ID "v" .ID}}" class="{{if .Active}}active{{end}}{{if .Viewing}} here{{end}}" {{if .Viewing}}aria-current="true"{{end}} title="{{date .CreatedAt}}: {{.Note}}"><b>v{{.Number}}{{if .Active}} attiva{{end}}</b><small>{{.Note}}</small></a>{{end}}
+  </div>
 
   {{if .Deleted}}
-  <form method="post" action="/skills/{{.ID}}/restore">
+  <form method="post" action="/skills/{{.ID}}/restore" class="notice">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <p>Questa skill è nel cestino.</p><button class="primary">Ripristina</button>
   </form>
@@ -132,7 +135,7 @@
 
   {{if ne .Version.ID .ActiveID}}
   <div class="notice">
-    Stai guardando la v{{.Version.Number}}; l'attiva è la v{{.ActiveNumber}}.
+    <p>Stai guardando la v{{.Version.Number}}; l'attiva è la v{{.ActiveNumber}}.</p>
     {{if not .Deleted}}<form method="post" action="/skills/{{.ID}}/activate">
       <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="version" value="{{.Version.ID}}">
       <button class="primary">Rendi attiva v{{.Version.Number}}</button>
@@ -145,10 +148,6 @@
     <ul class="bullets">{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>
   </details>{{end}}
 
-  <div class="tabs">
-    {{range .Paths}}<a href="{{$.URL "s" $.Detail.ID "v" $.Detail.Version.ID "f" .}}" {{if eq . $.Detail.File}}class="on"{{end}}>{{.}}</a>{{end}}
-  </div>
-
   {{if .Comparing}}
   <h2>Differenze {{.CompareTitle}} · <a href="{{$.URL "s" .ID "v" .Version.ID}}">chiudi</a></h2>
   {{range .Diff}}
@@ -157,6 +156,7 @@
 </span>{{end}}</pre>{{else}}<p>File binario o vuoto.</p>{{end}}
   {{else}}<p>Nessuna differenza.</p>{{end}}
   {{else if .Binary}}
+  <div class="bar">{{template "files" $}}</div>
   <p class="notice">File binario: si conserva nelle versioni e nello zip, ma non si modifica qui.</p>
   {{else}}
   <form method="post" action="/skills/{{.ID}}/save" id="editor">
@@ -167,17 +167,17 @@
       <label>Nome <input id="fm-name" maxlength="80" {{if .Deleted}}disabled{{end}}></label>
       <label>Descrizione <input id="fm-desc" {{if .Deleted}}disabled{{end}}></label>
     </div>{{end}}
-    {{if ismd .File}}<div class="etools"><button type="button" data-view="edit">Modifica</button>
-      <button type="button" data-view="split">Affiancata</button>
-      <button type="button" data-view="preview">Anteprima</button></div>{{end}}
+    <div class="bar">{{template "files" $}}
+      {{if ismd .File}}<div class="etools"><button type="button" data-view="edit">Modifica</button><button type="button" data-view="split">Affiancata</button><button type="button" data-view="preview">Anteprima</button></div>{{end}}
+    </div>
     <div class="split" id="split">
-    <div class="pane" id="edit-pane"><p class="label">{{.File}}</p>
+    <div class="pane" id="edit-pane">
     {{/* Il browser scarta il primo a capo dopo il tag: per questo ce n'è uno in più. */}}
     <textarea name="content" id="content" aria-label="Contenuto di {{.File}}" {{if .Deleted}}readonly{{end}}>
 {{.Content}}</textarea></div>
-    <div class="pane" id="preview-pane" hidden><p class="label">Anteprima</p><div id="preview" class="preview"></div></div>
+    <div class="pane" id="preview-pane" hidden><div id="preview" class="preview"></div></div>
     </div>
-    {{if not .Deleted}}<div class="row">
+    {{if not .Deleted}}<div class="row saver">
       <input name="note" placeholder="Cosa hai cambiato? (facoltativo)" aria-label="Nota" maxlength="200">
       <button class="primary" id="save" title="Ctrl/Cmd + S">Salva versione</button>
     </div>{{end}}
@@ -185,7 +185,7 @@
   {{end}}
 
   {{if not .Deleted}}
-  <details>
+  <details class="files-edit">
     <summary>Aggiungi o togli file</summary>
     <form method="post" action="/skills/{{.ID}}/save">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -211,8 +211,8 @@
   <table>
     {{range .Siblings}}
     <tr>
-      <td>{{.Group}} <span class="tag">v{{.ActiveNumber}}</span></td>
-      <td>{{if .Same}}<span class="tag active">identica</span>{{else}}<span class="tag warn">diversa</span>{{end}}</td>
+      <td>{{.Group}} <span class="num">v{{.ActiveNumber}}</span></td>
+      <td>{{if .Same}}<span class="state">identica</span>{{else}}<span class="state warn">diversa</span>{{end}}</td>
       <td class="acts">
         {{if not .Same}}
         <a href="{{$.URL "s" $.Detail.ID "v" $.Detail.Version.ID "cmp" .ID}}">confronta</a>
@@ -233,7 +233,7 @@
   <table>
     {{range .Rows}}
     <tr {{if .Viewing}}class="on"{{end}}>
-      <td><a href="{{$.URL "s" $.Detail.ID "v" .ID}}">v{{.Number}}</a>{{if .Active}} <span class="tag active">attiva</span>{{end}}</td>
+      <td><a class="num" href="{{$.URL "s" $.Detail.ID "v" .ID}}">v{{.Number}}</a>{{if .Active}} <span class="state active">attiva</span>{{end}}</td>
       <td>{{.Note}}<br><small>{{.Source}} · {{date .CreatedAt}}</small></td>
       <td class="acts">
         {{if .PrevID}}<a href="{{$.URL "s" $.Detail.ID "v" .ID "diff" .PrevID}}">cosa è cambiato</a>{{end}}
@@ -247,7 +247,7 @@
   </table>
 
   {{if not .Deleted}}
-  <h2>Azioni</h2>
+  <div class="ends">
   <form method="post" action="/skills/{{.ID}}/copy" class="row">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <select name="group" aria-label="Agente di destinazione" required>
@@ -258,11 +258,20 @@
   <form method="post" action="/skills/{{.ID}}/delete" data-confirm="Spostare “{{.Name}}” nel cestino?">
     <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Sposta nel cestino</button>
   </form>
+  </div>
   {{end}}
 {{else}}
-  <div class="empty big">
-    {{if .Groups}}<p>Scegli una skill dall'elenco, oppure creane una nuova.</p><p><small>Premi <kbd>/</kbd> per cercare.</small></p>
-    {{else}}<p>Per iniziare crea un agente.</p><p><small>Poi crei o importi le sue skill.</small></p>{{end}}
+  <div class="start">
+    {{if .Groups}}<h1>Scegli una skill dall'elenco</h1>
+    <p>Ogni salvataggio aggiunge una versione. Le precedenti restano, e puoi tornarci quando vuoi.</p>
+    <dl>
+      <dt><kbd>/</kbd></dt><dd>cerca nell'elenco, anche dentro i file</dd>
+      <dt><kbd>Ctrl K</kbd></dt><dd>vai a una skill, un agente o un comando</dd>
+      <dt><kbd>Ctrl S</kbd></dt><dd>salva una nuova versione</dd>
+      <dt>Trascina</dt><dd>un .md o .zip per importarlo, un agente per cambiargli categoria</dd>
+    </dl>
+    {{else}}<h1>Crea il primo agente</h1>
+    <p>Dal menu, con «Nuovo agente». Poi crei le sue skill o le importi da un .md o uno .zip.</p>{{end}}
   </div>
 {{end}}{{end}}
 </article>
@@ -285,18 +294,18 @@
 
 {{define "header"}}<header>
   <div class="left">
-    <button type="button" class="burger" id="burger" aria-label="Apri il menu">☰</button>
-    <button type="button" class="button hide-sm" data-panel="nav" title="Mostra o nascondi il menu" aria-label="Mostra o nascondi il menu">{{template "i-left"}}</button>
-    <button type="button" class="button hide-sm" data-panel="list" title="Mostra o nascondi l'elenco" aria-label="Mostra o nascondi l'elenco">{{template "i-list"}}</button>
-    <a href="/" class="brand"><img src="{{asset "logo.svg"}}" alt="" width="24" height="24"> <span>Skillvault</span></a>
+    <button type="button" class="icon burger" id="burger" aria-label="Apri il menu">{{template "i-menu"}}</button>
+    <button type="button" class="icon hide-sm" data-panel="nav" title="Mostra o nascondi il menu" aria-label="Mostra o nascondi il menu">{{template "i-left"}}</button>
+    <button type="button" class="icon hide-sm" data-panel="list" title="Mostra o nascondi l'elenco" aria-label="Mostra o nascondi l'elenco">{{template "i-list"}}</button>
+    <a href="/" class="brand">{{template "mark"}}<span>Skillvault</span></a>
   </div>
   <div class="mid">
     <button type="button" id="open-palette" class="button search-btn">{{template "i-search"}}<span>Cerca skill, agenti, azioni</span> <kbd>Ctrl K</kbd></button>
-    <a href="" class="button" title="Aggiorna" aria-label="Aggiorna">{{template "i-refresh"}}</a>
+    <a href="" class="button icon" title="Aggiorna" aria-label="Aggiorna">{{template "i-refresh"}}</a>
   </div>
   <div class="right">
     <details class="menu">
-      <summary class="avatar" title="{{.User}}" aria-label="Menu di {{.User}}">{{template "i-user"}}</summary>
+      <summary class="avatar" title="{{.User}}" aria-label="Menu di {{.User}}">{{initial .User}}</summary>
       <div class="pop">
         <p>{{.User}}</p>
         <a href="/account">{{template "i-gear"}}Impostazioni</a>
@@ -309,7 +318,6 @@
 </header>{{end}}
 
 {{define "i-refresh"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 5v6h-6"/></svg>{{end}}
-{{define "i-user"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4.500-6 8-6s7 1.500 8 6"/></svg>{{end}}
 {{define "i-gear"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>{{end}}
 {{define "i-exit"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>{{end}}
 
@@ -317,7 +325,6 @@
 {{define "i-bot"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14v10H5zM12 9V5H9M2 14h3M19 14h3M9 13v2M15 13v2"/></svg>{{end}}
 {{define "i-trash"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>{{end}}
 {{define "i-search"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>{{end}}
-{{define "i-theme"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z"/></svg>{{end}}
 
 {{define "manage"}}
     {{with .Agent}}<details class="manage">
@@ -345,3 +352,7 @@
 {{define "i-list"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>{{end}}
 {{define "i-full"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>{{end}}
 {{define "i-graph"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3M12 12v6h3"/></svg>{{end}}
+{{define "i-menu"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>{{end}}
+{{define "mark"}}<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path class="top" d="M12 3 21 7.500 12 12 3 7.500Z"/><path d="M3 12l9 4.500 9-4.500M3 16.500 12 21l9-4.500"/></svg>{{end}}
+{{define "track"}}<span class="track" title="{{.Latest}} {{if eq .Latest 1}}versione{{else}}versioni{{end}}, attiva la v{{.ActiveNumber}}">{{range track .ActiveNumber .Latest}}<i{{if .}} class="on"{{end}}></i>{{end}}</span>{{end}}
+{{define "files"}}<div class="tabs">{{range .Detail.Paths}}<a href="{{$.URL "s" $.Detail.ID "v" $.Detail.Version.ID "f" .}}" {{if eq . $.Detail.File}}class="on"{{end}}>{{.}}</a>{{end}}</div>{{end}}

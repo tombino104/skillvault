@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +68,31 @@ func ago(t time.Time) string {
 	return t.Local().Format("02/01/2006")
 }
 
+// track sono le tacche delle versioni nell'elenco: una per versione, accesa quella attiva.
+// Oltre 24 si vedono le ultime; se l'attiva è più vecchia si accende la prima.
+func track(active, latest int) []bool {
+	n := min(latest, 24)
+	t := make([]bool, max(n, 0))
+	if n > 0 {
+		t[min(n-1, max(0, active-1-(latest-n)))] = true
+	}
+	return t
+}
+
+func initial(name string) string {
+	for _, r := range name {
+		return string(r)
+	}
+	return "?"
+}
+
+// oldest mette le versioni dalla prima all'ultima, come si leggono sul righello.
+func oldest(rows []row) []row {
+	rows = slices.Clone(rows)
+	slices.Reverse(rows)
+	return rows
+}
+
 // version cambia quando cambia un file statico: così il browser non mescola
 // pagine nuove con CSS o JavaScript rimasti in cache dalla versione precedente.
 var version = func() string {
@@ -94,8 +120,9 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		"date":  func(t time.Time) string { return t.Local().Format("02/01/2006 15:04") },
 		"ago":   ago,
 		"asset": asset,
-		"desc":  skill.Description,
-		"ismd":  func(p string) bool { return strings.HasSuffix(strings.ToLower(p), ".md") },
+		"track": track, "initial": initial, "oldest": oldest,
+		"desc": skill.Description,
+		"ismd": func(p string) bool { return strings.HasSuffix(strings.ToLower(p), ".md") },
 	}).ParseFS(assets, "templates/*.html"))
 
 	mux := http.NewServeMux()

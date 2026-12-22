@@ -25,7 +25,8 @@
 - Se la stessa skill esiste in più agenti, l'elenco lo dice; si confrontano le copie e si porta il contenuto dall'una all'altra.
 - Selezione di più skill per copiarle in più agenti o spostarle nel cestino (con «annulla»).
 - Cronologia con «cosa è cambiato» e «ripristina come nuova versione».
-- Temi automatico, chiaro, scuro, Nord e Solarized; cinque colori; testo dell'editor regolabile.
+- Storia sempre visibile: una tacca per versione nell'elenco, un righello cliccabile nella scheda.
+- Temi automatico, chiaro, scuro, Nord e Solarized; sei colori; testo dell'editor regolabile.
 - Colonne ridimensionabili, vista pensata per il telefono, trascina un file per importarlo.
 - Server MCP per far scrivere e organizzare le skill a un agente: vedi sotto.
 - Scorciatoie: `Ctrl/Cmd+K` ricerca rapida, `Ctrl/Cmd+S` salva, `/` cerca nell'elenco.
@@ -81,6 +82,8 @@ go test ./...
 ```bash
 SKILLVAULT_PASSWORD=password-di-prova SKILLVAULT_DATA=./data go run .
 ```
+
+Le regole dell'interfaccia sono in [DESIGN.md](DESIGN.md).
 
 Le librerie in `internal/web/static/lib` (htmx, CodeMirror) mantengono le proprie licenze.
 

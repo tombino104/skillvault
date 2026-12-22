@@ -583,3 +583,12 @@ func TestCategoryMigration(t *testing.T) {
 		st.Close()
 	}
 }
+
+func TestTrack(t *testing.T) {
+	for _, c := range []struct{ active, latest, n, on int }{{1, 1, 1, 0}, {5, 7, 7, 4}, {30, 30, 24, 23}, {28, 30, 24, 21}, {2, 30, 24, 0}} {
+		got := track(c.active, c.latest)
+		if len(got) != c.n || !got[c.on] {
+			t.Errorf("track(%d, %d) = %v", c.active, c.latest, got)
+		}
+	}
+}

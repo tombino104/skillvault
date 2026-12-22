@@ -1,11 +1,13 @@
 {{template "head"}}
 <body class="centered">
 <form method="post" action="/login" class="box">
-  <h1>Skillvault</h1>
-  {{if .}}<p class="error">{{.}}</p>{{end}}
-  <input name="user" placeholder="Nome utente" aria-label="Nome utente" required autofocus autocomplete="username">
-  <input type="password" name="password" placeholder="Password" aria-label="Password" required autocomplete="current-password">
+  <h1 class="brand">{{template "mark"}}Skillvault</h1>
+  <div class="stack">
+  <label>Nome utente <input name="user" required autofocus autocomplete="username"></label>
+  <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+  {{if .}}<p class="error" role="alert">{{.}}</p>{{end}}
   <button class="primary">Entra</button>
+  </div>
 </form>
 </body>
 </html>
