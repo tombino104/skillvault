@@ -109,11 +109,13 @@ Skillvault scrive le skill in una cartella condivisa e Hermes le legge da lì (`
 4. Dai a Hermes il comando che la pagina ti mostra, una volta per profilo:
 
    ```bash
-   hermes -p designer config set skills.external_dirs /opt/skillvault/designer
+   hermes -p designer config set skills.external_dirs '["/app/umbrel-context/skills", "/opt/skillvault/designer"]'
    ```
+
+   La prima cartella è quella delle skill di Umbrel; fuori da Umbrel non esiste e Hermes la salta. Se il profilo legge altre cartelle, aggiungile all'elenco.
 5. Pubblica. Vale dalla prossima conversazione.
 
-I passaggi completi sono nell'app: menu utente → **Guida a Hermes**. La guida segna da sola i passi già fatti.
+I passaggi completi sono nell'app: menu utente → **Guida a Hermes**. La guida segna da sola i passi già fatti. Come funziona e come si annulla: [docs/hermes-su-umbrel.md](docs/hermes-su-umbrel.md).
 
 Se il profilo ha già una skill con lo stesso nome, Hermes usa la sua e ignora quella pubblicata. Con «Torna alla precedente» rimetti la pubblicazione di prima; ripetuto, torna a quella di adesso.
 

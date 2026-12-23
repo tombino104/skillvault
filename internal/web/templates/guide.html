@@ -20,7 +20,7 @@
       <li>In Umbrel apri <b>Files</b>, vai in <b>Home</b> e crea una <b>Nuova cartella</b>: <code>Skillvault-Hermes</code>.</li>
       <li>Nella schermata iniziale, clic destro sull'icona di <b>Skillvault</b> → <b>Impostazioni</b>.</li>
       <li><b>Spazio di archiviazione</b> → <b>Accesso alle tue cartelle</b> → <b>Avanzate</b> → <b>Aggiungi cartella personalizzata</b>.</li>
-      <li>Compila così, poi <b>Aggiungi cartella</b> e <b>Applica e riavvia</b>:</li>
+      <li>Compila così, poi premi <b>Aggiungi cartella</b> e, in basso, <b>Applica e riavvia</b>:</li>
     </ol>
     <table class="gfill"><tr><td>Percorso nel servizio dell'app</td><td><code class="cmd" data-select title="Clic per selezionare">{{.Dir}}</code></td></tr>
     <tr><td>Cartella</td><td><b>Scegli</b> → <code>Home/Skillvault-Hermes</code></td></tr>
@@ -34,7 +34,7 @@
     <h2>2. Dai la stessa cartella a Hermes <span class="gstate">da controllare in Umbrel</span></h2>
     <ol>
       <li>Clic destro sull'icona di <b>Hermes Agent</b> → <b>Impostazioni</b>, poi gli stessi passaggi di prima.</li>
-      <li>Compila così, poi <b>Aggiungi cartella</b> e <b>Applica e riavvia</b>:</li>
+      <li>Compila così, poi premi <b>Aggiungi cartella</b> e, in basso, <b>Applica e riavvia</b>:</li>
     </ol>
     <table class="gfill"><tr><td>Percorso nel servizio dell'app</td><td><code class="cmd" data-select title="Clic per selezionare">{{.Path}}</code></td></tr>
     <tr><td>Cartella</td><td><b>Scegli</b> → <code>Home/Skillvault-Hermes</code></td></tr>
@@ -64,13 +64,13 @@
     <figure><img src="{{asset "guide/umbrel-terminale.jpg"}}" width="578" height="380" alt="La pagina Avanzate di Hermes Agent in Umbrel, con la voce Apri terminale" loading="lazy"></figure>
     {{if .Agents}}<table class="gfill">{{range .Agents}}<tr><td>{{.Name}}</td><td><code class="cmd" data-select title="Clic per selezionare">{{.Command}}</code></td></tr>{{end}}</table>
     {{else}}<p class="notice">Il comando compare qui appena colleghi un agente (passo 4).</p>{{end}}
-    <p class="empty">Il comando sostituisce le cartelle esterne che il profilo leggeva già: se ne usavi altre, aggiungi questa a mano in <code>skills.external_dirs</code>, nel <code>config.yaml</code> del profilo.</p>
+    <p class="empty">La prima cartella del comando è quella delle skill di Umbrel, che ogni profilo ha già: lasciala. Se un profilo ne legge altre, aggiungile all'elenco prima di premere Invio, altrimenti le perde. Per vederle: <code>hermes -p nome config get skills.external_dirs</code>.</p>
   </section>
 
   <section class="card" id="pubblica">
     <h2>6. Pubblica {{template "done" .Published}}</h2>
     <p>Nella pagina dell'agente controlla le skill selezionate e premi <b>Pubblica le selezionate</b>. D'ora in poi basta questo: le modifiche che salvi arrivano a Hermes solo quando pubblichi. <b>Torna alla precedente</b> annulla l'ultima pubblicazione.</p>
-    <figure><img src="{{asset "guide/pubblica.jpg"}}" width="804" height="530" alt="L'elenco delle skill da pubblicare, con il comando per Hermes e il pulsante Pubblica le selezionate" loading="lazy"></figure>
+    <figure><img src="{{asset "guide/pubblica.jpg"}}" width="804" height="544" alt="L'elenco delle skill da pubblicare, con il comando per Hermes e il pulsante Pubblica le selezionate" loading="lazy"></figure>
     {{if .Agents}}<table>{{range .Agents}}<tr><td><a href="/?g={{.ID}}&view=hermes">{{.Name}}</a></td><td>{{if .At.IsZero}}mai pubblicato{{else}}pubblicato il {{date .At}}{{end}}</td></tr>{{end}}</table>{{end}}
   </section>
 
@@ -84,6 +84,7 @@
     <dl>
       <dt>L'agente usa ancora la skill vecchia</dt><dd>Nel suo profilo c'è una skill con lo stesso nome: Hermes preferisce quella. Toglila o rinominala.</dd>
       <dt>L'agente non vede le skill</dt><dd>Controlla il passo 2, poi che il profilo del comando sia quello giusto.</dd>
+      <dt>Le skill spariscono quando Hermes si riavvia</dt><dd>Il comando dato con la versione 1.11.0 era sbagliato. Ridai quello del passo 5.</dd>
       <dt>Skillvault o Hermes non si avviano</dt><dd>La cartella <code>Skillvault-Hermes</code> è stata spostata o eliminata: ricreala in Home con lo stesso nome.</dd>
       <dt>Vuoi tornare indietro</dt><dd>Nella pagina dell'agente premi <b>Scollega</b>: le sue skill pubblicate vengono tolte da Hermes. In Skillvault restano.</dd>
     </dl>

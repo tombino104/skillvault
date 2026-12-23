@@ -88,9 +88,14 @@ func (s *Server) hermesOpen() (*hermes.Dir, error) {
 	return d, nil
 }
 
-// hermesCommand aggiunge al profilo la cartella pubblicata. I nomi sono già controllati da ValidName.
+// umbrelSkills è la cartella che Umbrel aggiunge a ogni profilo di Hermes. Fuori da Umbrel non esiste e Hermes la salta.
+const umbrelSkills = "/app/umbrel-context/skills"
+
+// hermesCommand fa leggere al profilo la cartella pubblicata. Il valore deve essere un elenco: un
+// percorso solo toglierebbe le skill di Umbrel e, al riavvio di Hermes, Umbrel lo cancellerebbe.
+// I nomi sono già controllati da ValidName.
 func (s *Server) hermesCommand(dir string) string {
-	return "hermes -p " + dir + " config set skills.external_dirs " + s.hermesPath + "/" + dir
+	return "hermes -p " + dir + ` config set skills.external_dirs '["` + umbrelSkills + `", "` + s.hermesPath + "/" + dir + `"]'`
 }
 
 // guide è la guida al collegamento: i passi che Skillvault può controllare si segnano da soli.

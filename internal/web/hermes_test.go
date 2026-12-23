@@ -85,7 +85,7 @@ func TestHermes(t *testing.T) {
 	do(400, "/groups/"+itoa(other)+"/link", "dir", "designer")
 
 	b := get(page)
-	const command = "hermes -p designer config set skills.external_dirs /opt/data/skillvault/designer"
+	const command = `hermes -p designer config set skills.external_dirs '["/app/umbrel-context/skills", "/opt/data/skillvault/designer"]'`
 	if !strings.Contains(b, command) {
 		t.Fatal("istruzioni errate")
 	}
