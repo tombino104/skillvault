@@ -7,7 +7,7 @@
   <aside>
   <a href="/">← Torna alle skill</a>
   <h1>Impostazioni</h1>
-  <nav class="jump"><a href="#look">Aspetto</a><a href="#backup">Backup</a><a href="#fix">Manutenzione</a><a href="#mcp">Agenti AI</a><a href="#me">Account</a></nav>
+  <nav class="jump"><a href="#look">Aspetto</a><a href="#backup">Backup</a><a href="#hermes">Hermes</a><a href="#fix">Manutenzione</a><a href="#mcp">Agenti AI</a><a href="#me">Account</a></nav>
   </aside>
   <div>
 
@@ -66,6 +66,21 @@
     </table>
   </section>
 
+  <section class="card" id="hermes">
+    <h2>Collegamento a Hermes</h2>
+    <p class="empty">Skillvault pubblica le skill in una cartella condivisa e Hermes le legge da lì. Non entra nei dati di Hermes: non vede chiavi, conversazioni, né le skill che hai già nei profili. Non parte niente da solo: si pubblica un agente alla volta, dalla sua pagina.</p>
+    {{if .HermesReady}}
+    <form method="post" action="/hermes" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="on" value="{{if .HermesOn}}0{{else}}1{{end}}">
+      <span class="grow"><strong>{{if .HermesOn}}Acceso{{else}}Spento{{end}}</strong></span>
+      <button {{if not .HermesOn}}class="primary"{{end}}>{{if .HermesOn}}Spegni{{else}}Accendi{{end}}</button>
+    </form>
+    {{if .HermesOn}}<p class="empty">Se lo spegni, le skill già pubblicate restano su Hermes. Per toglierle, scollega l'agente.</p>{{end}}
+    {{else}}<p>Manca la cartella</p>
+    <p class="empty">Serve una cartella condivisa con Hermes, montata qui in <code>{{.HermesDir}}</code>. </p>{{end}}
+    <p class="empty"><a href="/guide">Apri la guida passo per passo</a></p>
+  </section>
+
   <section class="card" id="fix">
     <h2>Manutenzione</h2>
     {{if .Fixes}}
@@ -78,7 +93,7 @@
   <section class="card" id="mcp">
     <h2>Configurazione tramite agente (MCP)</h2>
     <p class="empty">Un agente AI può scrivere e organizzare le skill per te, collegandosi a <code>{{.MCP}}</code> con un token. Il token dà accesso a tutti gli agenti, le categorie e le skill, ma non all'account: revocalo quando hai finito. Le skill eliminate finiscono nel cestino.</p>
-    {{if .Fresh}}<div class="stack"><strong>Copia il token adesso, non verrà più mostrato:</strong><input readonly value="{{.Fresh}}" onclick="this.select()"></div>{{end}}
+    {{if .Fresh}}<div class="stack"><strong>Copia il token adesso, non verrà più mostrato:</strong><input readonly value="{{.Fresh}}" data-select></div>{{end}}
     {{range .Tokens}}<form method="post" action="/tokens/{{.ID}}/delete" data-confirm="Revocare il token «{{.Name}}»? L'agente perderà l'accesso." class="row">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <span class="grow"><strong>{{.Name}}</strong> · {{if .LastUsed.IsZero}}mai usato{{else}}usato {{ago .LastUsed}}{{end}}</span>

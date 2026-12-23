@@ -25,6 +25,9 @@ var (
 	hermesDirs = []string{"references", "templates", "scripts", "assets"}
 )
 
+// ValidName dice se Hermes accetta questo nome.
+func ValidName(name string) bool { return len(name) <= HermesName && hermesName.MatchString(name) }
+
 // Slug trasforma un testo in un nome che Hermes accetta; vuoto se non resta nulla.
 func Slug(s string) string {
 	accents := strings.NewReplacer("à", "a", "è", "e", "é", "e", "ì", "i", "ò", "o", "ù", "u")
@@ -71,7 +74,7 @@ func SetName(md []byte, name string) []byte {
 func Warnings(name string, files store.Files) []string {
 	var out []string
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
-	if len(name) > HermesName || !hermesName.MatchString(name) {
+	if !ValidName(name) {
 		add("Il nome «%s» non è valido: al massimo %d caratteri, solo minuscole, numeri, punto, trattino e _. Proposta: %s.", name, HermesName, Slug(name))
 	}
 	md := files[Main]

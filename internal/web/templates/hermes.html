@@ -1,0 +1,62 @@
+{{define "hermes"}}{{$g := .Agent}}{{with .Hermes}}
+  <a class="back" href="/?g={{$g.ID}}">← Elenco</a>
+  <p class="crumb">{{$g.Name}}</p>
+  <div class="title"><h1>Pubblica su Hermes</h1><span class="grow"></span><a class="button" href="/guide">Guida</a></div>
+  {{if not .Dir}}
+  <p class="meta">Questo agente non è collegato. Scrivi il nome del suo profilo in Hermes: Skillvault crea una cartella solo per lui.</p>
+  <form method="post" action="/groups/{{$g.ID}}/link" class="stack hlink">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label>Profilo in Hermes <input name="dir" value="{{.Suggest}}" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
+    <small>Per l'agente principale è <code>default</code>.</small>
+    <button class="primary">Collega</button>
+  </form>
+  {{else}}
+  <p class="meta">Profilo <code>{{.Dir}}</code>. {{if .At.IsZero}}Mai pubblicato.{{else}}Ultima pubblicazione: {{date .At}}.{{end}}</p>
+  <details class="notice hsetup" {{if .At.IsZero}}open{{end}}>
+    <summary>Comando da dare a Hermes, una volta sola</summary>
+    <p>Dice al profilo <code>{{.Dir}}</code> di leggere le skill pubblicate. Dove scriverlo: <a href="/guide#comando">guida, passo 5</a>.</p>
+    <code class="cmd" data-select title="Clic per selezionare">{{.Command}}</code>
+    <p>Se nel profilo c'è già una skill con lo stesso nome, Hermes usa quella e ignora la pubblicata.</p>
+  </details>
+  {{if .Changed}}<p class="notice">{{if eq .Changed 1}}Una skill è stata modificata{{else}}{{.Changed}} skill sono state modificate{{end}} su Hermes dopo la pubblicazione. Non {{if eq .Changed 1}}è selezionata{{else}}sono selezionate{{end}}: guarda le differenze, poi prendi la modifica qui oppure selezionala per sovrascriverla.</p>{{end}}
+
+  <form method="post" action="/groups/{{$g.ID}}/publish" id="publish">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="seen" value="{{.Seen}}">
+  </form>
+  <table class="hrows">
+    {{range .Rows}}<tr>
+      <td><label>{{if .Pick}}<input type="checkbox" name="skill" value="{{.Name}}" form="publish" {{if .Checked}}checked{{end}}>{{else}}<span class="nopick"></span>{{end}}<span class="num">{{.Name}}</span></label></td>
+      <td><span class="state{{if eq .State "modificata su Hermes" "nome non valido"}} warn{{end}}">{{.State}}</span>
+        <small>{{if eq .State "da aggiornare"}}v{{.There}} → v{{.Active}}{{else if .ID}}v{{.Active}}{{end}}{{if .Strange}} · contiene collegamenti o file che non leggo{{end}}</small></td>
+      <td class="acts">
+        {{if .CanDiff}}<a href="/?g={{$g.ID}}&view=hermes&p={{.Name}}#differenze">differenze</a>{{end}}
+        {{if .CanTake}}<form method="post" action="/groups/{{$g.ID}}/take" data-confirm="Prendere «{{.Name}}» da Hermes? {{if .ID}}Qui nasce una nuova versione; quella di ora resta nella cronologia.{{else}}Qui nasce una nuova skill.{{end}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="seen" value="{{$.Hermes.Seen}}"><input type="hidden" name="skill" value="{{.Name}}"><button>Prendi qui</button>
+        </form>{{end}}
+      </td>
+    </tr>{{else}}<tr><td class="empty">Questo agente non ha skill.</td></tr>{{end}}
+  </table>
+
+  {{if .DiffName}}
+  <h2 id="differenze">{{.DiffName}}: da Hermes a Skillvault · <a href="/?g={{$g.ID}}&view=hermes">chiudi</a></h2>
+  {{template "diffs" .Diff}}
+  {{end}}
+
+  <div class="ends">
+    {{if .Todo}}<button class="primary" form="publish" {{if .Changed}}data-confirm="Pubblicare le skill selezionate? Quelle modificate su Hermes, se selezionate, vengono sovrascritte. Lo stato di adesso resta da parte e puoi tornarci."{{end}}>Pubblica le selezionate</button>{{else}}<p class="empty">Niente da pubblicare.</p>{{end}}
+    <span class="grow"></span>
+    {{if .Undo}}<form method="post" action="/groups/{{$g.ID}}/rollback" data-confirm="{{if .Before.IsZero}}Tornare a prima della prima pubblicazione? Le skill pubblicate spariscono da Hermes.{{else}}Tornare alla pubblicazione del {{date .Before}}?{{end}} In Skillvault non cambia niente.">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="seen" value="{{.Seen}}"><button>Torna alla precedente</button>
+    </form>{{end}}
+    <form method="post" action="/groups/{{$g.ID}}/unlink" data-confirm="Scollegare «{{$g.Name}}»? Le skill pubblicate vengono tolte da Hermes. In Skillvault restano.">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="seen" value="{{.Seen}}"><button class="danger">Scollega</button>
+    </form>
+  </div>
+  {{end}}
+{{end}}{{end}}
+
+{{define "diffs"}}{{range .}}
+  <h3>{{.Path}} <small>{{.Status}}</small></h3>
+  {{if .Lines}}<pre class="diff">{{range .Lines}}<span class="{{.Class}}">{{.Sign}} {{.Text}}
+</span>{{end}}</pre>{{else}}<p>File binario o vuoto.</p>{{end}}
+  {{else}}<p>Nessuna differenza.</p>{{end}}{{end}}

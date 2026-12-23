@@ -39,6 +39,9 @@ type Server struct {
 
 	backupDir string
 
+	hermesDir, hermesPath string
+	pub                   sync.Mutex // una pubblicazione alla volta
+
 	mu    sync.Mutex
 	fresh map[string]string // token appena creato, mostrato una sola volta (chiave: sessione)
 }
@@ -49,6 +52,8 @@ type Options struct {
 	SecureCookie   bool
 	ResetAccount   bool   // sostituisce l'account esistente con User e Password
 	BackupDir      string // vuoto = niente backup
+	HermesDir      string // cartella condivisa con Hermes; se non esiste il collegamento non c'è
+	HermesPath     string // la stessa cartella, come la vede Hermes
 }
 
 func ago(t time.Time) string {
@@ -134,6 +139,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	mux.HandleFunc("POST /mcp", s.mcp)
 	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "usa POST", http.StatusMethodNotAllowed) })
 
+	s.hermesDir, s.hermesPath = o.HermesDir, o.HermesPath
 	s.backupDir = o.BackupDir
 	if s.backupDir != "" {
 		go s.backupLoop()
@@ -141,6 +147,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	mux.Handle("GET /backups/{name}", s.private(s.downloadBackup))
 	mux.Handle("GET /{$}", s.private(s.index))
 	mux.Handle("GET /account", s.private(s.accountPage))
+	mux.Handle("GET /guide", s.private(s.guidePage))
 	mux.Handle("GET /palette.json", s.private(s.palette))
 	mux.Handle("GET /skills/{id}/export", s.private(s.export))
 	for pattern, h := range map[string]struct {
@@ -173,6 +180,12 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 		"POST /backups/settings":        {s.backupSettings, "settings"},
 		"POST /backups/{name}/restore":  {s.restoreBackup, "restored-backup"},
 		"POST /fix":                     {s.applyFixes, "fixed"},
+		"POST /hermes":                  {s.hermesSwitch, "settings"},
+		"POST /groups/{id}/link":        {s.hermesLink, "linked"},
+		"POST /groups/{id}/unlink":      {s.hermesUnlink, "unlinked"},
+		"POST /groups/{id}/publish":     {s.hermesPublish, "published"},
+		"POST /groups/{id}/rollback":    {s.hermesRollback, "rolled-back"},
+		"POST /groups/{id}/take":        {s.hermesTake, "taken"},
 	} {
 		mux.Handle(pattern, s.private(s.post(h.do, h.msg)))
 	}
@@ -190,9 +203,13 @@ var messages = map[string]string{
 	"file-deleted":  "File tolto in una nuova versione.",
 	"trash-emptied": "Cestino svuotato. Prima è stato salvato un backup di sicurezza.",
 	"token":         "Token creato: copialo ora, non verrà più mostrato.", "token-deleted": "Token revocato.",
-	"pulled":   "Nuova versione presa dall'altra copia.",
-	"reverted": "Versione ripristinata come nuova.",
-	"backup":   "Backup fatto.", "settings": "Impostazioni salvate.", "restored-backup": "Backup ripristinato.",
+	"pulled":    "Nuova versione presa dall'altra copia.",
+	"reverted":  "Versione ripristinata come nuova.",
+	"linked":    "Agente collegato: ora dai il comando a Hermes e pubblica.",
+	"unlinked":  "Agente scollegato: le sue skill pubblicate sono state tolte da Hermes.",
+	"published": "Pubblicato su Hermes. Vale dalla prossima conversazione.", "rolled-back": "Tornato alla pubblicazione precedente.",
+	"taken":  "Presa da Hermes come nuova versione.",
+	"backup": "Backup fatto.", "settings": "Impostazioni salvate.", "restored-backup": "Backup ripristinato.",
 }
 
 // message è il testo di conferma mostrato dopo un'azione.
@@ -286,7 +303,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, store.ErrExists), errors.Is(err, store.ErrNotEmpty), errors.Is(err, store.ErrUnchanged):
+	case errors.Is(err, store.ErrExists), errors.Is(err, store.ErrNotEmpty), errors.Is(err, store.ErrUnchanged), errors.Is(err, store.ErrLinked):
 		status = http.StatusConflict
 	case errors.As(err, &ue):
 	default:
@@ -348,7 +365,9 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session
 				Backups                     []backup
 				Every, Keep                 int
 				Fixes                       []fix
-			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, toks, s.backups(), s.every(), s.keep(), fixes})
+				HermesReady, HermesOn       bool
+				HermesDir                   string
+			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, toks, s.backups(), s.every(), s.keep(), fixes, s.hermesReady(), s.hermesOn(), s.hermesDir})
 			return
 		}
 	}
@@ -414,6 +433,8 @@ type page struct {
 	Agent      *store.Group    // agente scelto
 	Category   *store.Category // categoria scelta, o quella dell'agente
 	Detail     *detail
+	Hermes     *hermesPage
+	Linkable   bool // il collegamento a Hermes è acceso
 	Graphing   bool // vista a grafo al posto di elenco e scheda
 	Graph      *graph
 	Hits       map[int64]string // dove la ricerca ha trovato il testo
@@ -421,6 +442,7 @@ type page struct {
 
 type detail struct {
 	store.Skill
+	OnHermes     string // stato su Hermes, vuoto se l'agente non è collegato
 	Warnings     []string
 	Versions     []store.Version
 	Rows         []row
@@ -598,6 +620,13 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request, ses session) {
 		p.Graphing = true
 		p.Graph = drawGraph(p, p.Skills)
 	}
+	p.Linkable = s.hermesOn()
+	if q.Get("view") == "hermes" && id == 0 && p.Agent != nil && p.Linkable {
+		if p.Hermes, err = s.hermesPage(*p.Agent, q.Get("p")); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	if id > 0 {
 		if p.Detail, err = s.detail(id, q); err != nil {
 			s.fail(w, err)
@@ -639,6 +668,9 @@ func (s *Server) detail(id int64, q url.Values) (*detail, error) {
 	d.Paths = skill.Paths(files)
 	if !k.Deleted {
 		d.Warnings = skill.Warnings(k.Name, files)
+	}
+	if !k.Deleted {
+		d.OnHermes = s.onHermes(k)
 	}
 	d.File = q.Get("f")
 	if _, ok := files[d.File]; !ok {

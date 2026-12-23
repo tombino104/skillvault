@@ -379,6 +379,7 @@ const ACTIONS = [
   { K: "azione", L: "Cestino", U: "/?trash=1" },
   { K: "azione", L: "Impostazioni", U: "/account" },
   { K: "azione", L: "Vista a grafo", U: "/?view=graph" },
+  { K: "azione", L: "Guida a Hermes", U: "/guide" },
   { K: "tema", L: "Tema automatico", run: () => setLook("theme", "auto") },
   { K: "tema", L: "Tema chiaro", run: () => setLook("theme", "light") },
   { K: "tema", L: "Tema scuro", run: () => setLook("theme", "dark") },
@@ -673,3 +674,9 @@ if (here) {
 // ---------- Menu sul telefono ----------
 
 $("#burger")?.addEventListener("click", () => document.body.classList.toggle("nav-open"));
+
+// Campi da copiare: un clic seleziona tutto.
+document.addEventListener("click", (e) => {
+  if (!e.target.matches("[data-select]")) return;
+  if (e.target.select) e.target.select(); else getSelection().selectAllChildren(e.target);
+});

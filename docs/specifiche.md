@@ -34,8 +34,9 @@ Tema scuro, tre colonne: gruppi e categorie | elenco skill | editor con storico 
 - Gli script delle skill sono solo testo: mai eseguiti. Il Markdown in anteprima è sanificato.
 - Nessuna chiamata verso servizi esterni.
 
-## Dopo la versione 1: Hermes (spento di default)
-- Ogni gruppo si può collegare a un agente; **Aggiorna** rileva agenti nuovi e modifiche.
-- Una modifica fatta dall'agente diventa una nuova versione, mai sovrascritta.
-- La versione attiva viene scritta nella cartella dell'agente, dopo aver ricontrollato che non sia cambiata.
-- Rischio noto: montare i dati di Hermes espone al container anche chiavi e token. Da valutare e provare prima di costruire.
+## Hermes (spento di default)
+- Le due app condividono solo una cartella di scambio; Skillvault non monta i dati di Hermes, che contengono chiavi e token.
+- Ogni agente si collega a un profilo; Hermes legge la sua sottocartella con `skills.external_dirs`.
+- Si pubblica a mano, un agente alla volta, dopo aver ricontrollato che nulla sia cambiato da quando si è aperta la pagina.
+- Una modifica fatta su Hermes viene segnalata, mai sovrascritta senza una scelta; può diventare una nuova versione.
+- Le skill nate su Hermes non si toccano. Lo stato prima dell'ultima pubblicazione resta da parte.

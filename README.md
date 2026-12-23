@@ -31,9 +31,8 @@
 - Server MCP per far scrivere e organizzare le skill a un agente: vedi sotto.
 - Scorciatoie: `Ctrl/Cmd+K` ricerca rapida, `Ctrl/Cmd+S` salva, `/` cerca nell'elenco.
 - Un account con nome utente e cambio password.
+- Pubblicazione su Hermes, un agente alla volta: vedi che cosa cambia, pubblichi, torni indietro. Spenta finché non la accendi: vedi [sotto](#pubblicare-su-hermes).
 - Un solo binario, SQLite, nessuna chiamata verso l'esterno.
-
-Il collegamento diretto a Hermes non c'è ancora: per ora le skill si importano ed esportano. Vedi [docs/specifiche.md](docs/specifiche.md).
 
 ## Confronto tra versioni
 
@@ -63,6 +62,8 @@ Poi apri `http://indirizzo-del-server:8080`.
 | `SKILLVAULT_ADDR` | `:8080` | indirizzo di ascolto |
 | `SKILLVAULT_DATA` | `/data` | cartella del database |
 | `SKILLVAULT_SECURE_COOKIE` | vuoto | `1` se l'app è servita in HTTPS |
+| `SKILLVAULT_HERMES_DIR` | `/hermes` | cartella condivisa con Hermes; se non esiste, il collegamento non è disponibile |
+| `SKILLVAULT_HERMES_PATH` | `/opt/skillvault` | la stessa cartella, come la vede Hermes |
 | `TZ` | UTC | fuso orario delle date |
 
 Nome utente e password si cambiano dall'app (pulsante col tuo nome, in alto). Dopo il primo avvio l'account vive nel database e le variabili `SKILLVAULT_USER` e `SKILLVAULT_PASSWORD` non contano più.
@@ -91,6 +92,33 @@ Le librerie in `internal/web/static/lib` (htmx, CodeMirror) mantengono le propri
 
 Il database si copia da solo in `backups/` dentro la cartella dati (di norma ogni giorno, 14 copie). Da **Impostazioni → Archivio e backup** cambi la frequenza, fai una copia, la scarichi o la ripristini. Le copie stanno sullo stesso disco: scaricane una ogni tanto.
 
+## Pubblicare su Hermes
+
+Skillvault scrive le skill in una cartella condivisa e Hermes le legge da lì (`skills.external_dirs`). Skillvault non entra nei dati di Hermes, e le skill che hai già nei profili non vengono toccate.
+
+1. Crea una cartella vuota, per esempio `Skillvault-Hermes`, e montala in tutte e due le app. L'utente di Skillvault (`1000` su Umbrel) deve poterci scrivere.
+
+   | App | Percorso nell'app | Accesso |
+   |---|---|---|
+   | Skillvault | `/hermes` | lettura e scrittura |
+   | Hermes Agent | `/opt/skillvault` | sola lettura |
+
+   Su umbrelOS si fa dalle impostazioni di ogni app, senza modificare file. La scelta resta dopo gli aggiornamenti. Non eliminare la cartella: le due app non partirebbero.
+2. In Skillvault: **Impostazioni → Hermes → Accendi**.
+3. Apri un agente, premi **Pubblica su Hermes** e scrivi il nome del suo profilo.
+4. Dai a Hermes il comando che la pagina ti mostra, una volta per profilo:
+
+   ```bash
+   hermes -p designer config set skills.external_dirs /opt/skillvault/designer
+   ```
+5. Pubblica. Vale dalla prossima conversazione.
+
+I passaggi completi sono nell'app: menu utente → **Guida a Hermes**. La guida segna da sola i passi già fatti.
+
+Se il profilo ha già una skill con lo stesso nome, Hermes usa la sua e ignora quella pubblicata. Con «Torna alla precedente» rimetti la pubblicazione di prima; ripetuto, torna a quella di adesso.
+
+Se dai a Hermes anche la scrittura, gli agenti possono modificare le skill pubblicate: Skillvault te lo segnala, non le sovrascrive da solo e può prendere la modifica come nuova versione.
+
 ## Server MCP
 
 Serve in fase di configurazione: un agente AI scrive e organizza le skill per te, collegandosi a `http://<indirizzo-di-skillvault>/mcp` (protocollo MCP su HTTP, `Authorization: Bearer <token>`). Non è il canale con cui gli agenti usano le skill.
@@ -109,4 +137,4 @@ Esempio per un client che accetta un URL e un'intestazione:
 { "mcpServers": { "skillvault": { "url": "http://umbrel.local:8491/mcp", "headers": { "Authorization": "Bearer sv_..." } } } }
 ```
 
-Il server MCP non scrive dentro Hermes: aggiorna il magazzino, da cui poi esporti o copi.
+Il server MCP non scrive dentro Hermes: aggiorna il magazzino. Su Hermes arriva solo ciò che pubblichi tu.

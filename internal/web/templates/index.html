@@ -4,7 +4,7 @@
 {{template "palette"}}
 {{template "toast" .}}
 <div class="drop" id="drop" hidden><p>Rilascia qui un file .md o .zip per importarlo</p><small id="drop-where"></small></div>
-<main class="{{if .Graphing}}view-graph{{else if .Detail}}view-detail{{else}}view-list{{end}}">
+<main class="{{if .Graphing}}view-graph{{else if or .Detail .Hermes}}view-detail{{else}}view-list{{end}}">
 <div class="resizer" data-var="--w1" role="separator" aria-orientation="vertical" aria-label="Larghezza degli agenti" tabindex="0"></div>
 <div class="resizer" data-var="--w2" role="separator" aria-orientation="vertical" aria-label="Larghezza dell'elenco" tabindex="0"></div>
 
@@ -73,6 +73,7 @@
     </form>
     <small>Se la skill esiste già in quell'agente, diventa una nuova versione.</small>
   </details>
+  {{if and .Agent .Linkable}}<a class="button{{if .Hermes}} on{{end}}" href="/?g={{.Agent.ID}}&view=hermes">Pubblica su Hermes</a>{{end}}
   </div>
   {{end}}
   <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Cerca nel nome e in tutti i file" aria-label="Cerca"
@@ -115,6 +116,7 @@
 
 <article>
 {{if .Graphing}}{{template "graph" .}}
+{{else if .Hermes}}{{template "hermes" .}}
 {{else}}{{with .Detail}}
   <a class="back" href="{{$.URL "s" ""}}">← Elenco</a>
   <a class="button tograph" href="#" hidden>← Torna al grafo</a>
@@ -126,7 +128,7 @@
     <a class="button" href="#history">Cronologia</a>
     <a class="button" href="/skills/{{.ID}}/export?v={{.Version.ID}}">Esporta v{{.Version.Number}}</a>
   </div>
-  <p class="meta">Modificata {{ago .Updated}}{{if .Also}}. Anche in {{.Also}}{{end}}</p>
+  <p class="meta">Modificata {{ago .Updated}}{{if .Also}}. Anche in {{.Also}}{{end}}{{with .OnHermes}}. <a href="/?g={{$.Detail.GroupID}}&view=hermes">Su Hermes</a>: {{.}}{{end}}</p>
   <div class="ruler" role="group" aria-label="Versioni, dalla prima all'ultima">
     {{range oldest .Rows}}<a href="{{$.URL "s" $.Detail.ID "v" .ID}}" class="{{if .Active}}active{{end}}{{if .Viewing}} here{{end}}" {{if .Viewing}}aria-current="true"{{end}} title="{{date .CreatedAt}}: {{.Note}}"><b>v{{.Number}}{{if .Active}} attiva{{end}}</b><small>{{.Note}}</small></a>{{end}}
   </div>
@@ -155,11 +157,7 @@
 
   {{if .Comparing}}
   <h2>Differenze {{.CompareTitle}} · <a href="{{$.URL "s" .ID "v" .Version.ID}}">chiudi</a></h2>
-  {{range .Diff}}
-  <h3>{{.Path}} <small>{{.Status}}</small></h3>
-  {{if .Lines}}<pre class="diff">{{range .Lines}}<span class="{{.Class}}">{{.Sign}} {{.Text}}
-</span>{{end}}</pre>{{else}}<p>File binario o vuoto.</p>{{end}}
-  {{else}}<p>Nessuna differenza.</p>{{end}}
+  {{template "diffs" .Diff}}
   {{else if .Binary}}
   <div class="bar">{{template "files" $}}</div>
   <p class="notice">File binario: si conserva nelle versioni e nello zip, ma non si modifica qui.</p>
@@ -314,6 +312,7 @@
       <div class="pop">
         <p>{{.User}}</p>
         <a href="/account">{{template "i-gear"}}Impostazioni</a>
+        <a href="/guide">{{template "i-help"}}Guida a Hermes</a>
         <a href="/?view=graph">{{template "i-graph"}}Vista a grafo</a>
         <a href="/?trash=1">{{template "i-trash"}}Cestino</a>
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">{{template "i-exit"}}Esci</button></form>
@@ -324,6 +323,7 @@
 
 {{define "i-refresh"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 5v6h-6"/></svg>{{end}}
 {{define "i-gear"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>{{end}}
+{{define "i-help"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4zM12 7v13"/></svg>{{end}}
 {{define "i-exit"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>{{end}}
 
 {{define "i-grid"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>{{end}}

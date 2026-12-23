@@ -15,6 +15,7 @@ var (
 	ErrNotFound  = errors.New("elemento non trovato")
 	ErrExists    = errors.New("esiste già un elemento con questo nome")
 	ErrNotEmpty  = errors.New("il gruppo contiene ancora skill (anche nel cestino)")
+	ErrLinked    = errors.New("l'agente è collegato a Hermes: prima scollegalo")
 	ErrUnchanged = errors.New("nessuna modifica rispetto alla versione di partenza")
 )
 
@@ -46,6 +47,9 @@ CREATE TABLE IF NOT EXISTS mcp_tokens(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL,
   hash BLOB NOT NULL UNIQUE, created_at TEXT NOT NULL, last_used TEXT);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Agenti collegati a Hermes, con la cartella in cui si pubblica.
+CREATE TABLE IF NOT EXISTS hermes_agents(
+  group_id INTEGER PRIMARY KEY, dir TEXT NOT NULL UNIQUE COLLATE NOCASE);
 -- Le versioni non si riscrivono mai.
 CREATE TRIGGER IF NOT EXISTS versions_immutable BEFORE UPDATE ON versions
   BEGIN SELECT RAISE(ABORT, 'le versioni sono immutabili'); END;
@@ -211,11 +215,54 @@ func (s *Store) RenameGroup(id int64, name string) error {
 }
 
 func (s *Store) DeleteGroup(id int64) error {
+	if s.HermesDir(id) != "" {
+		return ErrLinked
+	}
 	err := affected(s.db.Exec(`DELETE FROM groups WHERE id=?`, id))
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
 		return ErrNotEmpty
 	}
 	return err
+}
+
+// HermesDir è la cartella in cui si pubblica l'agente; vuota se non è collegato.
+func (s *Store) HermesDir(groupID int64) string {
+	var dir string
+	s.db.QueryRow(`SELECT dir FROM hermes_agents WHERE group_id=?`, groupID).Scan(&dir)
+	return dir
+}
+
+// HermesLinks elenca gli agenti collegati, con le loro cartelle.
+func (s *Store) HermesLinks() (map[int64]string, error) {
+	rows, err := s.db.Query(`SELECT h.group_id, h.dir FROM hermes_agents h JOIN groups g ON g.id=h.group_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var dir string
+		if err := rows.Scan(&id, &dir); err != nil {
+			return nil, err
+		}
+		out[id] = dir
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) LinkHermes(groupID int64, dir string) error {
+	return s.tx(func(tx *sql.Tx) error {
+		// Il ripristino di un backup può aver tolto agenti che erano collegati.
+		if _, err := tx.Exec(`DELETE FROM hermes_agents WHERE group_id NOT IN (SELECT id FROM groups)`); err != nil {
+			return err
+		}
+		return affected(tx.Exec(`INSERT INTO hermes_agents SELECT id, ? FROM groups WHERE id=?`, dir, groupID))
+	})
+}
+
+func (s *Store) UnlinkHermes(groupID int64) error {
+	return affected(s.db.Exec(`DELETE FROM hermes_agents WHERE group_id=?`, groupID))
 }
 
 // --- categorie ---

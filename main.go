@@ -60,6 +60,8 @@ func main() {
 		SecureCookie: os.Getenv("SKILLVAULT_SECURE_COOKIE") == "1",
 		ResetAccount: os.Getenv("SKILLVAULT_RESET_ACCOUNT") == "1",
 		BackupDir:    filepath.Join(dir, "backups"),
+		HermesDir:    env("SKILLVAULT_HERMES_DIR", "/hermes"),
+		HermesPath:   env("SKILLVAULT_HERMES_PATH", "/opt/skillvault"),
 	})
 	if err != nil {
 		log.Fatal(err)
