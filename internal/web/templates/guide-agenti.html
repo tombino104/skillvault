@@ -1,0 +1,33 @@
+{{template "guidetop" .}}
+  <p class="lead">Le categorie contengono agenti, gli agenti contengono skill.</p>
+
+  <section class="card">
+    <h2>Mettere in ordine</h2>
+    <table class="gfill">
+      <tr><td>Creare</td><td><b>+ Nuovo agente</b> e <b>+ Nuova categoria</b>, in fondo al menu</td></tr>
+      <tr><td>Spostare un agente</td><td>trascinalo su una categoria, oppure <b>Gestisci agente</b> → <b>Sposta</b></td></tr>
+      <tr><td>Rinominare</td><td><b>Gestisci agente</b> → <b>Rinomina</b>. Il profilo collegato in Hermes non cambia</td></tr>
+      <tr><td>Eliminare un agente</td><td>solo se non ha skill, nemmeno nel cestino, e non è collegato a Hermes</td></tr>
+      <tr><td>Eliminare una categoria</td><td>i suoi agenti restano, senza categoria</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>La stessa skill in più agenti</h2>
+    <p>Ogni copia vive per conto suo: se ne modifichi una, le altre non cambiano.</p>
+    <ul>
+      <li><b>Copia nell'agente</b>, in fondo alla skill, ne crea una copia.</li>
+      <li><b>Nelle altre copie</b> dice se sono identiche o diverse. <b>Porta qui</b> prende il contenuto dell'altra, <b>Invia là</b> manda il tuo. In tutti e due i casi nasce una nuova versione.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Più skill insieme</h2>
+    <p>Spunta le caselle nell'elenco, o <b>Tutte</b>: in basso compaiono <b>Copia in altri agenti</b> e <b>Sposta nel cestino</b>. Le skill che l'altro agente ha già vengono saltate.</p>
+  </section>
+
+  <section class="card">
+    <h2>Vista a grafo</h2>
+    <p>Mostra tutto in un disegno: categoria → agente → skill. Il tratteggio unisce le copie della stessa skill. Trascina per spostarti, usa la rotella per lo zoom, clicca per aprire.</p>
+  </section>
+{{template "guideend"}}

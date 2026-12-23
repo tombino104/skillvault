@@ -1,22 +1,22 @@
 {{define "hermes"}}{{$g := .Agent}}{{with .Hermes}}
   <a class="back" href="/?g={{$g.ID}}">← Elenco</a>
   <p class="crumb">{{$g.Name}}</p>
-  <div class="title"><h1>Pubblica su Hermes</h1><span class="grow"></span><a class="button" href="/guide">Guida</a></div>
+  <div class="title"><h1>Pubblica su Hermes</h1><span class="grow"></span><a class="button" href="/guide/hermes">Guida</a></div>
   {{if not .Dir}}
   <p class="meta">Questo agente non è collegato. Scrivi il nome del suo profilo in Hermes: Skillvault crea una cartella solo per lui.</p>
   <form method="post" action="/groups/{{$g.ID}}/link" class="stack hlink">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <label>Profilo in Hermes <input name="dir" value="{{.Suggest}}" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
-    <small>Per l'agente principale è <code>default</code>.</small>
+    <small>Per l'agente principale è <code>default</code>. <a href="/guide/abbina">Come trovare il nome giusto</a>.</small>
     <button class="primary">Collega</button>
   </form>
   {{else}}
   <p class="meta">Profilo <code>{{.Dir}}</code>. {{if .At.IsZero}}Mai pubblicato.{{else}}Ultima pubblicazione: {{date .At}}.{{end}}</p>
   <details class="notice hsetup" {{if .At.IsZero}}open{{end}}>
     <summary>Comando da dare a Hermes, una volta sola</summary>
-    <p>Dice al profilo <code>{{.Dir}}</code> di leggere le skill pubblicate. Dove scriverlo: <a href="/guide#comando">guida, passo 5</a>.</p>
+    <p>Dice al profilo <code>{{.Dir}}</code> di leggere le skill pubblicate. Dove scriverlo: <a href="/guide/hermes#comando">guida, passo 5</a>.</p>
     <code class="cmd" data-select title="Clic per selezionare">{{.Command}}</code>
-    <p>Se nel profilo c'è già una skill con lo stesso nome, Hermes usa quella e ignora la pubblicata.</p>
+    <p>Se nel profilo c'è già una skill con lo stesso nome, Hermes usa quella e ignora la pubblicata. <a href="/guide/abbina#doppioni">Come trovare i doppioni</a>.</p>
   </details>
   {{if .Changed}}<p class="notice">{{if eq .Changed 1}}Una skill è stata modificata{{else}}{{.Changed}} skill sono state modificate{{end}} su Hermes dopo la pubblicazione. Non {{if eq .Changed 1}}è selezionata{{else}}sono selezionate{{end}}: guarda le differenze, poi prendi la modifica qui oppure selezionala per sovrascriverla.</p>{{end}}
 

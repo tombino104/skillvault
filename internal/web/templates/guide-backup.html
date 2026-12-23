@@ -1,0 +1,26 @@
+{{template "guidetop" .}}
+  <p class="lead">Tutto sta in un solo database. Skillvault ne fa una copia da solo, di norma ogni giorno, e tiene le ultime 14.</p>
+
+  <section class="card">
+    <h2>Backup</h2>
+    <p>Si gestiscono in <a href="/account#backup">Impostazioni → Backup</a>.</p>
+    <table class="gfill">
+      <tr><td>Automatico</td><td>scegli ogni quanto e quante copie tenere</td></tr>
+      <tr><td>Fai un backup ora</td><td>utile prima di grandi cambiamenti</td></tr>
+      <tr><td>scarica</td><td>salva la copia sul tuo computer</td></tr>
+      <tr><td>Ripristina</td><td>agenti, categorie e skill tornano com'erano. Prima viene salvato lo stato di adesso, così puoi annullare</td></tr>
+    </table>
+    <p><b>Le copie stanno sullo stesso disco dell'app.</b> Se si rompe, le perdi insieme al resto: scaricane una ogni tanto, o includi l'app nel backup di Umbrel.</p>
+    <p>Il ripristino non tocca account, token e ciò che è già su Hermes. Dopo, controlla gli agenti collegati e pubblica di nuovo.</p>
+  </section>
+
+  <section class="card">
+    <h2>Cestino</h2>
+    <ul>
+      <li>Una skill eliminata va nel <a href="/?trash=1">cestino</a> con tutta la sua storia. Subito dopo puoi premere <b>Annulla</b>.</li>
+      <li>Per recuperarla aprila dal cestino e premi <b>Ripristina</b>.</li>
+      <li><b>Svuota cestino</b> elimina per sempre. Prima viene salvato un backup.</li>
+      <li>Se era pubblicata, su Hermes resta finché non pubblichi: nella pagina dell'agente compare «da togliere».</li>
+    </ul>
+  </section>
+{{template "guideend"}}

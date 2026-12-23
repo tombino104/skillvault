@@ -1,0 +1,34 @@
+{{template "guidetop" .}}
+  <p class="lead">Un agente AI può scrivere e ordinare le skill al posto tuo, collegandosi a Skillvault. Serve per prepararle, non per usarle: a Hermes arriva solo ciò che pubblichi tu.</p>
+
+  <section class="card">
+    <h2>Collegarlo</h2>
+    <ol>
+      <li>In <a href="/account#mcp">Impostazioni → Agenti AI</a> dai un nome al token e premi <b>Crea token</b>.</li>
+      <li>Copialo subito: si vede una volta sola.</li>
+      <li>Nel programma dell'agente aggiungi un server MCP di tipo HTTP. Se accetta un file di configurazione, è così:</li>
+    </ol>
+    <pre><code>{ "mcpServers": { "skillvault": {
+    "url": "{{.MCP}}",
+    "headers": { "Authorization": "Bearer IL-TUO-TOKEN" }
+} } }</code></pre>
+    <p>Prova chiedendo: «elenca gli agenti di Skillvault».</p>
+  </section>
+
+  <section class="card">
+    <h2>Che cosa può fare</h2>
+    <table class="gfill">
+      <tr><td>Skill</td><td>leggere, scrivere, copiare, mettere nel cestino e recuperare</td></tr>
+      <tr><td>Versioni</td><td>vedere la cronologia e cambiare quella attiva</td></tr>
+      <tr><td>Agenti e categorie</td><td>creare, rinominare gli agenti, spostare, eliminare</td></tr>
+      <tr><td>Cestino</td><td>svuotarlo, dopo un backup automatico</td></tr>
+      <tr><td>Non può</td><td>toccare account, token e backup, né pubblicare su Hermes</td></tr>
+    </table>
+    <p>Ciò che salva è subito la versione attiva. Nella cronologia lo riconosci da <code>mcp</code> e dal nome del token.</p>
+  </section>
+
+  <section class="card">
+    <h2>Sicurezza</h2>
+    <p>Il token apre tutte le skill: non metterlo in chat o in file condivisi. Quando hai finito premi <b>Revoca</b>.</p>
+  </section>
+{{template "guideend"}}

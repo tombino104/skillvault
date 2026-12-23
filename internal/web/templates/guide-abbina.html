@@ -1,0 +1,48 @@
+{{template "guidetop" .}}
+  <p class="lead">Skillvault e Hermes hanno ognuno il proprio elenco di agenti. Collegare vuol dire dire a Skillvault: «questo agente, in Hermes, è quel profilo».</p>
+
+  <section class="card" id="nomi">
+    <h2>1. Trova il nome del profilo</h2>
+    <p>Nel terminale di Hermes (<a href="/guide/hermes#comando">dove si apre</a>):</p>
+    <code class="cmd" data-select title="Clic per selezionare">hermes profile list</code>
+    <p>I nomi possono essere diversi: l'agente «insegnante» qui può essere <code>tutor</code> in Hermes. Conta che facciano lo stesso lavoro. L'agente principale è <code>default</code>. Ogni profilo si collega a un solo agente.</p>
+  </section>
+
+  <section class="card" id="stato">
+    <h2>2. Scegli chi collegare</h2>
+    {{if or .Agents .Unlinked}}<table>
+      {{range .Agents}}<tr><td><a href="/?g={{.ID}}&view=hermes">{{.Name}}</a></td><td>{{.Count}} skill</td><td>collegato a <code>{{.Dir}}</code></td></tr>{{end}}
+      {{range .Unlinked}}{{if .Count}}<tr><td>{{if $.On}}<a href="/?g={{.ID}}&view=hermes">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td>{{.Count}} skill</td><td>da collegare</td></tr>{{end}}{{end}}
+      {{range .Unlinked}}{{if not .Count}}<tr><td>{{.Name}}</td><td>0 skill</td><td>niente da pubblicare</td></tr>{{end}}{{end}}
+    </table>{{else}}<p class="notice">Non hai ancora agenti.</p>{{end}}
+    <p>Comincia da quelli con poche skill. Uno alla volta: se qualcosa non va, sai dove guardare.</p>
+  </section>
+
+  <section class="card" id="doppioni">
+    <h2>3. Cerca i doppioni</h2>
+    <p>Se il profilo ha già una skill con lo stesso nome, Hermes usa la sua e <b>ignora quella pubblicata, senza avvisare</b>. Prima di collegare guarda che cosa ha, mettendo il nome del profilo al posto di <code>tutor</code>:</p>
+    <code class="cmd" data-select title="Clic per selezionare">hermes -p tutor skills list</code>
+    <p>Guarda la colonna <b>Source</b>:</p>
+    <table class="gfill">
+      <tr><td><code>local</code></td><td>sta nel profilo. Se il nome è anche in Skillvault, è un doppione</td></tr>
+      <tr><td><code>external</code></td><td>viene da fuori: da Skillvault o da Umbrel</td></tr>
+      <tr><td><code>builtin</code></td><td>è di Hermes: lasciala</td></tr>
+    </table>
+  </section>
+
+  <section class="card" id="togliere">
+    <h2>4. Togli i doppioni</h2>
+    <p>Negli esempi il profilo è <code>tutor</code> e la skill <code>riassunti</code>: cambiali con i tuoi.</p>
+    <ol>
+      <li>Trova la copia di Hermes:
+        <code class="cmd" data-select title="Clic per selezionare">find /opt/data/profiles/tutor/skills -path '*/riassunti/SKILL.md'</code></li>
+      <li>Leggila e confrontala con quella di Skillvault. Hermes può averla migliorata lavorando: se c'è qualcosa di buono, riportalo in Skillvault e salva.
+        <code class="cmd" data-select title="Clic per selezionare">cat /opt/data/profiles/tutor/skills/riassunti/SKILL.md</code></li>
+      <li><a href="/guide/hermes#collega">Collega l'agente</a>, dai il comando e pubblica.</li>
+      <li>Metti da parte la copia vecchia, senza cancellarla. Usa la cartella trovata al punto 1:
+        <code class="cmd" data-select title="Clic per selezionare">mkdir -p /opt/data/profiles/tutor/skills-vecchie && mv /opt/data/profiles/tutor/skills/riassunti /opt/data/profiles/tutor/skills-vecchie/</code></li>
+      <li>Ripeti <code>hermes -p tutor skills list</code>: ora la skill deve essere <code>external</code>.</li>
+    </ol>
+    <p>Per il profilo <code>default</code> le skill sono in <code>/opt/data/skills</code>. Per tornare indietro, rimetti la cartella dov'era.</p>
+  </section>
+{{template "guideend"}}

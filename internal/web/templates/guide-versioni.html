@@ -1,0 +1,32 @@
+{{template "guidetop" .}}
+  <p class="lead">Salvare non sovrascrive mai: aggiunge una versione. Le vecchie restano finché esiste la skill.</p>
+
+  <section class="card">
+    <h2>Leggere la storia</h2>
+    <ul>
+      <li>Nell'elenco, le tacche accanto a ogni skill sono le sue versioni. Quella accesa è l'attiva.</li>
+      <li>Nella skill, la riga in alto le mostra tutte: clicca per aprirne una.</li>
+      <li><b>Cronologia</b> aggiunge data, nota e provenienza (a mano, importata, copiata, da un agente AI).</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Confrontare</h2>
+    <p>Nella cronologia, <b>cosa è cambiato</b> confronta una versione con la precedente; <b>confronta</b> la mette accanto a quella aperta. Le righe con <code>+</code> sono aggiunte, quelle con <code>-</code> tolte.</p>
+    <figure><img src="{{asset "guide/confronto.jpg"}}" width="1280" height="800" alt="Le differenze tra due versioni, con le righe aggiunte evidenziate" loading="lazy"></figure>
+  </section>
+
+  <section class="card">
+    <h2>Tornare indietro</h2>
+    <dl>
+      <dt>Rendi attiva</dt><dd>Apri la versione vecchia e premi il pulsante: torna in uso quella, senza crearne altre.</dd>
+      <dt>Ripristina come nuova</dt><dd>Copia il contenuto vecchio in una nuova versione, in cima alla storia.</dd>
+    </dl>
+    <p>Se l'agente è collegato a Hermes, dopo devi <b>pubblicare</b>.</p>
+  </section>
+
+  <section class="card">
+    <h2>Esportare</h2>
+    <p><b>Esporta</b> scarica la versione aperta in uno zip, che puoi importare altrove.</p>
+  </section>
+{{template "guideend"}}

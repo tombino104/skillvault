@@ -364,7 +364,8 @@ main.view-graph > article { display: flex; flex-direction: column; padding-botto
 .settings aside h1 { margin: .9rem 0 1rem; }
 .jump { display: flex; flex-direction: column; }
 .jump a { padding: .4rem 0; text-decoration: none; color: var(--dim); border-top: 1px solid var(--line); }
-.jump a:hover { color: var(--text); }
+.jump a:hover, .jump a.on { color: var(--text); }
+.jump a.on { font-weight: 600; }
 .card { padding: 0 0 2.5rem; scroll-margin-top: 2rem; }
 .card + .card { padding-top: 1.5rem; border-top: 1px solid var(--line); }
 .card h2 { margin: 0 0 .35rem; font-size: 1.2rem; }
@@ -385,6 +386,11 @@ main.view-graph > article { display: flex; flex-direction: column; padding-botto
 
 /* --- guida --- */
 .lead { max-width: 65ch; margin-bottom: 2rem; }
+.guide h1.gtitle { margin: 0 0 .5rem; }
+.guide .card > ul { margin: .6rem 0; padding-left: 1.3rem; max-width: 65ch; list-style: disc; }
+.guide pre code { padding: 0; background: none; }
+.guide .card > .cmd { margin: .6rem 0; overflow-wrap: anywhere; }
+.guide pre { margin: .6rem 0; padding: .6rem; overflow-x: auto; background: var(--field); border: 1px solid var(--line); border-radius: 3px; }
 .guide h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; }
 .gstate { font-size: .9rem; font-weight: 400; color: var(--dim); }
 .gstate.ok { color: var(--ok); }

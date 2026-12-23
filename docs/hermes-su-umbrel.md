@@ -1,8 +1,8 @@
 # Skillvault e Hermes su Umbrel
 
-Come sono collegati, come si controlla e come si torna indietro. Per fare la configurazione usa la guida nell'app (menu utente → **Guida a Hermes**).
+Come sono collegati, come si controlla e come si torna indietro. Per fare la configurazione usa la guida nell'app (menu utente → **Guida** → **Collegare Hermes**).
 
-Verificato il 23 dicembre 2026 con Hermes Agent 1.0.8 e Skillvault 1.11.0: cartella e permessi. Pubblicazione e lettura da parte di un agente sono ancora da provare.
+Verificato il 23 dicembre 2026 con Hermes Agent 1.0.8 e Skillvault 1.11.1: cartella, permessi, pubblicazione, comando, elenco delle skill e una conversazione in cui l'agente le nomina. Ancora da provare: un riavvio di Hermes dopo il comando.
 
 ## Com'è collegato
 
@@ -41,8 +41,13 @@ Dal terminale di Hermes; nessuno di questi comandi modifica qualcosa.
 | Hermes vede la cartella | `grep /opt/skillvault /proc/mounts` | una riga con `ro` (sola lettura) |
 | Skillvault può scriverci | `ls -ldn /opt/skillvault` | proprietario `1000` |
 | Un profilo legge le skill | `hermes -p designer config get skills.external_dirs` | tutte e due le cartelle |
+| Hermes trova le skill | `hermes -p designer skills list` | la skill pubblicata, `external` ed `enabled` |
 
 In Skillvault, il passo 1 della guida segna «fatto» solo se riesce davvero a scrivere nella cartella.
+
+## Doppioni
+
+Se il profilo ha già una skill con lo stesso nome, Hermes usa la sua e ignora quella pubblicata, senza avvisare. In `hermes -p nome skills list` un doppione risulta `local` invece di `external`. Come toglierlo: guida nell'app → **Abbinare gli agenti**.
 
 ## Tornare indietro
 

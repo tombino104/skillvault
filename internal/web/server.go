@@ -148,6 +148,7 @@ func New(st *store.Store, o Options) (http.Handler, error) {
 	mux.Handle("GET /{$}", s.private(s.index))
 	mux.Handle("GET /account", s.private(s.accountPage))
 	mux.Handle("GET /guide", s.private(s.guidePage))
+	mux.Handle("GET /guide/{page}", s.private(s.guidePage))
 	mux.Handle("GET /palette.json", s.private(s.palette))
 	mux.Handle("GET /skills/{id}/export", s.private(s.export))
 	for pattern, h := range map[string]struct {
@@ -341,14 +342,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// mcpURL è l'indirizzo del server MCP, visto dal browser.
+func mcpURL(r *http.Request) string {
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		return "https://" + r.Host + "/mcp"
+	}
+	return "http://" + r.Host + "/mcp"
+}
+
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session) {
 	toks, err := s.st.Tokens()
 	if err == nil {
 		{
-			scheme := "http"
-			if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
-				scheme = "https"
-			}
 			s.mu.Lock()
 			fresh := s.fresh[ses.csrf]
 			delete(s.fresh, ses.csrf)
@@ -367,7 +372,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, ses session
 				Fixes                       []fix
 				HermesReady, HermesOn       bool
 				HermesDir                   string
-			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, scheme + "://" + r.Host + "/mcp", 0, toks, s.backups(), s.every(), s.keep(), fixes, s.hermesReady(), s.hermesOn(), s.hermesDir})
+			}{ses.csrf, s.auth.name(), message(r.URL.Query()), fresh, mcpURL(r), 0, toks, s.backups(), s.every(), s.keep(), fixes, s.hermesReady(), s.hermesOn(), s.hermesDir})
 			return
 		}
 	}

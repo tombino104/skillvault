@@ -1,0 +1,23 @@
+{{template "guidetop" .}}
+  <p class="lead">Un solo account, con nome utente e password. Si cambiano in <a href="/account#me">Impostazioni → Account</a>.</p>
+
+  <section class="card">
+    <h2>Accesso</h2>
+    <ul>
+      <li>L'accesso dura sette giorni. Quando l'app si riavvia o si aggiorna, devi rifarlo.</li>
+      <li>Dopo cinque password sbagliate bisogna aspettare cinque minuti.</li>
+      <li>Se cambi la password, gli altri browser vengono scollegati.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Password dimenticata</h2>
+    <p>Riavvia l'app con <code>SKILLVAULT_RESET_ACCOUNT=1</code>: tornano validi il nome e la password di <code>SKILLVAULT_USER</code> e <code>SKILLVAULT_PASSWORD</code>. Poi togli la variabile, altrimenti succede a ogni avvio. Le skill non si toccano.</p>
+  </section>
+
+  <section class="card">
+    <h2>Aspetto</h2>
+    <p>In <a href="/account#look">Impostazioni → Aspetto</a> scegli tema, colore della versione attiva e grandezza del testo nell'editor. Vale solo per il browser che stai usando.</p>
+    <p>Le colonne si allargano trascinando il bordo; i due pulsanti in alto a sinistra le nascondono.</p>
+  </section>
+{{template "guideend"}}

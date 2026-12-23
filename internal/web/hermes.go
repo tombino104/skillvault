@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -98,25 +99,52 @@ func (s *Server) hermesCommand(dir string) string {
 	return "hermes -p " + dir + ` config set skills.external_dirs '["` + umbrelSkills + `", "` + s.hermesPath + "/" + dir + `"]'`
 }
 
-// guide è la guida al collegamento: i passi che Skillvault può controllare si segnano da soli.
+// guidePages sono le pagine della guida, nell'ordine del menu: ognuna ha il suo template guide-<nome>.html.
+var guidePages = []guideLink{
+	{"", "Per iniziare"},
+	{"skill", "Scrivere le skill"},
+	{"versioni", "Versioni"},
+	{"agenti", "Agenti e categorie"},
+	{"hermes", "Collegare Hermes"},
+	{"abbina", "Abbinare gli agenti"},
+	{"mcp", "Agenti AI (MCP)"},
+	{"backup", "Backup e cestino"},
+	{"account", "Account e aspetto"},
+	{"installa", "Installazione"},
+}
+
+type guideLink struct{ Page, Title string }
+
+// guide è la guida dell'app. Nella pagina di Hermes i passi che Skillvault può controllare si segnano da soli.
 type guide struct {
+	Page, Title       string
+	Pages             []guideLink
+	MCP               string
 	CSRF, User, Msg   string
 	Undo              int64
 	Dir, Path         string // la cartella condivisa vista da Skillvault e da Hermes
 	Ready, Writable   bool
 	On                bool
-	Agents            []guideAgent
+	Agents            []guideAgent // collegati a Hermes
+	Unlinked          []store.Group
 	Linked, Published int
 }
 
 type guideAgent struct {
 	store.Group
-	Dir, Command string
+	Dir, Command string // vuoti se l'agente non è collegato
 	At           time.Time
 }
 
 func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, ses session) {
-	g := guide{CSRF: ses.csrf, User: s.auth.name(), Dir: s.hermesDir, Path: s.hermesPath, Ready: s.hermesReady(), On: s.hermesOn()}
+	page := r.PathValue("page")
+	i := slices.IndexFunc(guidePages, func(l guideLink) bool { return l.Page == page })
+	if i < 0 {
+		s.fail(w, store.ErrNotFound)
+		return
+	}
+	g := guide{Page: page, Title: guidePages[i].Title, Pages: guidePages, MCP: mcpURL(r),
+		CSRF: ses.csrf, User: s.auth.name(), Dir: s.hermesDir, Path: s.hermesPath, Ready: s.hermesReady(), On: s.hermesOn()}
 	groups, err := s.st.Groups()
 	if err != nil {
 		s.fail(w, err)
@@ -139,6 +167,7 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, ses session) 
 	for _, a := range groups {
 		dir := links[a.ID]
 		if dir == "" {
+			g.Unlinked = append(g.Unlinked, a)
 			continue
 		}
 		ga := guideAgent{Group: a, Dir: dir, Command: s.hermesCommand(dir)}
@@ -151,7 +180,7 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, ses session) 
 		g.Agents = append(g.Agents, ga)
 	}
 	g.Linked = len(g.Agents)
-	s.render(w, http.StatusOK, "guide.html", g)
+	s.render(w, http.StatusOK, "guide-"+cmp.Or(page, "inizio")+".html", g)
 }
 
 // hermesRows confronta le versioni attive dell'agente con la sua cartella.

@@ -1,5 +1,4 @@
-{{define "done"}}<span class="gstate{{if .}} ok{{end}}">{{if .}}fatto{{else}}da fare{{end}}</span>{{end}}
-{{template "head"}}
+{{define "guidetop"}}{{template "head"}}
 <body>
 {{template "header" .}}
 {{template "palette"}}
@@ -7,89 +6,15 @@
 <div class="settings guide">
   <aside>
   <a href="/">← Torna alle skill</a>
-  <h1>Guida a Hermes</h1>
-  <nav class="jump"><a href="#cartella">1. Cartella</a><a href="#hermes">2. Hermes la legge</a><a href="#accendi">3. Accendi</a><a href="#collega">4. Collega un agente</a><a href="#comando">5. Comando</a><a href="#pubblica">6. Pubblica</a><a href="#prova">7. Prova</a><a href="#problemi">Se non funziona</a></nav>
+  <h1>Guida</h1>
+  <nav class="jump" aria-label="Pagine della guida">{{range .Pages}}<a href="/guide{{with .Page}}/{{.}}{{end}}" {{if eq .Page $.Page}}class="on" aria-current="page"{{end}}>{{.Title}}</a>{{end}}</nav>
   </aside>
   <div>
-  <p class="lead">Skillvault scrive le skill in una cartella condivisa, Hermes le legge da lì. I passi da 1 a 3 si fanno una volta sola; 4, 5 e 6 per ogni agente. Comincia da uno solo e, se va, aggiungi gli altri.</p>
+  <h1 class="gtitle">{{.Title}}</h1>
+{{end}}
 
-  <section class="card" id="cartella">
-    <h2>1. Crea la cartella e dalla a Skillvault {{template "done" .Writable}}</h2>
-    {{if and .Ready (not .Writable)}}<p class="notice error">La cartella c'è, ma Skillvault non riesce a scriverci. Controlla che «Sola lettura» sia spento.</p>{{end}}
-    <ol>
-      <li>In Umbrel apri <b>Files</b>, vai in <b>Home</b> e crea una <b>Nuova cartella</b>: <code>Skillvault-Hermes</code>.</li>
-      <li>Nella schermata iniziale, clic destro sull'icona di <b>Skillvault</b> → <b>Impostazioni</b>.</li>
-      <li><b>Spazio di archiviazione</b> → <b>Accesso alle tue cartelle</b> → <b>Avanzate</b> → <b>Aggiungi cartella personalizzata</b>.</li>
-      <li>Compila così, poi premi <b>Aggiungi cartella</b> e, in basso, <b>Applica e riavvia</b>:</li>
-    </ol>
-    <table class="gfill"><tr><td>Percorso nel servizio dell'app</td><td><code class="cmd" data-select title="Clic per selezionare">{{.Dir}}</code></td></tr>
-    <tr><td>Cartella</td><td><b>Scegli</b> → <code>Home/Skillvault-Hermes</code></td></tr>
-    <tr><td>Sola lettura</td><td>spento</td></tr></table>
-    <figure><img src="{{asset "guide/umbrel-impostazioni.jpg"}}" width="578" height="490" alt="Le impostazioni di un'app in Umbrel, con la voce Spazio di archiviazione" loading="lazy"></figure>
-    <figure><img src="{{asset "guide/umbrel-skillvault.jpg"}}" width="794" height="470" alt="Il modulo Nuova cartella personalizzata di Skillvault, con il percorso /hermes e Sola lettura spento" loading="lazy"></figure>
-    <p class="empty">Skillvault si riavvia: dovrai accedere di nuovo.</p>
-  </section>
-
-  <section class="card" id="hermes">
-    <h2>2. Dai la stessa cartella a Hermes <span class="gstate">da controllare in Umbrel</span></h2>
-    <ol>
-      <li>Clic destro sull'icona di <b>Hermes Agent</b> → <b>Impostazioni</b>, poi gli stessi passaggi di prima.</li>
-      <li>Compila così, poi premi <b>Aggiungi cartella</b> e, in basso, <b>Applica e riavvia</b>:</li>
-    </ol>
-    <table class="gfill"><tr><td>Percorso nel servizio dell'app</td><td><code class="cmd" data-select title="Clic per selezionare">{{.Path}}</code></td></tr>
-    <tr><td>Cartella</td><td><b>Scegli</b> → <code>Home/Skillvault-Hermes</code></td></tr>
-    <tr><td>Sola lettura</td><td><b>acceso</b>, così gli agenti non modificano le skill pubblicate</td></tr></table>
-    <figure><img src="{{asset "guide/umbrel-hermes.jpg"}}" width="794" height="470" alt="Lo stesso modulo per Hermes Agent, con il percorso /opt/skillvault e Sola lettura acceso" loading="lazy"></figure>
-    <p class="empty">Hermes si riavvia: fallo quando nessun agente sta lavorando. Skillvault non vede Hermes, quindi questo passo non si segna da solo.</p>
-  </section>
-
-  <section class="card" id="accendi">
-    <h2>3. Accendi il collegamento {{template "done" .On}}</h2>
-    <p>In <a href="/account#hermes">Impostazioni → Hermes</a> premi <b>Accendi</b>. Il pulsante compare quando il passo 1 è fatto.</p>
-    <figure><img src="{{asset "guide/accendi.jpg"}}" width="704" height="205" alt="La sezione Collegamento a Hermes nelle impostazioni, con il pulsante Accendi" loading="lazy"></figure>
-  </section>
-
-  <section class="card" id="collega">
-    <h2>4. Collega un agente {{template "done" .Linked}}</h2>
-    <p>Apri l'agente, premi <b>Pubblica su Hermes</b> e scrivi il nome del suo profilo, uguale a come si chiama in Hermes. Per l'agente principale è <code>default</code>.</p>
-    <figure><img src="{{asset "guide/collega.jpg"}}" width="804" height="440" alt="La pagina Pubblica su Hermes con il campo Profilo in Hermes e il pulsante Collega" loading="lazy"></figure>
-  </section>
-
-  <section class="card" id="comando">
-    <h2>5. Dai il comando a Hermes <span class="gstate">una volta per profilo</span></h2>
-    <ol>
-      <li>Clic destro sull'icona di <b>Hermes Agent</b> → <b>Impostazioni</b> → <b>Avanzate</b> → <b>Apri terminale</b>.</li>
-      <li>Incolla il comando dell'agente e premi Invio.</li>
-    </ol>
-    <figure><img src="{{asset "guide/umbrel-terminale.jpg"}}" width="578" height="380" alt="La pagina Avanzate di Hermes Agent in Umbrel, con la voce Apri terminale" loading="lazy"></figure>
-    {{if .Agents}}<table class="gfill">{{range .Agents}}<tr><td>{{.Name}}</td><td><code class="cmd" data-select title="Clic per selezionare">{{.Command}}</code></td></tr>{{end}}</table>
-    {{else}}<p class="notice">Il comando compare qui appena colleghi un agente (passo 4).</p>{{end}}
-    <p class="empty">La prima cartella del comando è quella delle skill di Umbrel, che ogni profilo ha già: lasciala. Se un profilo ne legge altre, aggiungile all'elenco prima di premere Invio, altrimenti le perde. Per vederle: <code>hermes -p nome config get skills.external_dirs</code>.</p>
-  </section>
-
-  <section class="card" id="pubblica">
-    <h2>6. Pubblica {{template "done" .Published}}</h2>
-    <p>Nella pagina dell'agente controlla le skill selezionate e premi <b>Pubblica le selezionate</b>. D'ora in poi basta questo: le modifiche che salvi arrivano a Hermes solo quando pubblichi. <b>Torna alla precedente</b> annulla l'ultima pubblicazione.</p>
-    <figure><img src="{{asset "guide/pubblica.jpg"}}" width="804" height="544" alt="L'elenco delle skill da pubblicare, con il comando per Hermes e il pulsante Pubblica le selezionate" loading="lazy"></figure>
-    {{if .Agents}}<table>{{range .Agents}}<tr><td><a href="/?g={{.ID}}&view=hermes">{{.Name}}</a></td><td>{{if .At.IsZero}}mai pubblicato{{else}}pubblicato il {{date .At}}{{end}}</td></tr>{{end}}</table>{{end}}
-  </section>
-
-  <section class="card" id="prova">
-    <h2>7. Prova</h2>
-    <p>In Hermes apri una conversazione nuova con quell'agente e chiedigli quali skill ha. Quelle vecchie possono non vedere il cambiamento.</p>
-  </section>
-
-  <section class="card" id="problemi">
-    <h2>Se non funziona</h2>
-    <dl>
-      <dt>L'agente usa ancora la skill vecchia</dt><dd>Nel suo profilo c'è una skill con lo stesso nome: Hermes preferisce quella. Toglila o rinominala.</dd>
-      <dt>L'agente non vede le skill</dt><dd>Controlla il passo 2, poi che il profilo del comando sia quello giusto.</dd>
-      <dt>Le skill spariscono quando Hermes si riavvia</dt><dd>Il comando dato con la versione 1.11.0 era sbagliato. Ridai quello del passo 5.</dd>
-      <dt>Skillvault o Hermes non si avviano</dt><dd>La cartella <code>Skillvault-Hermes</code> è stata spostata o eliminata: ricreala in Home con lo stesso nome.</dd>
-      <dt>Vuoi tornare indietro</dt><dd>Nella pagina dell'agente premi <b>Scollega</b>: le sue skill pubblicate vengono tolte da Hermes. In Skillvault restano.</dd>
-    </dl>
-  </section>
-  </div>
+{{define "guideend"}}  </div>
 </div>
 </body>
 </html>
+{{end}}

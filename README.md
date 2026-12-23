@@ -14,7 +14,9 @@
   <a href="https://github.com/tombino104/skillvault/actions/workflows/image.yml"><img src="https://github.com/tombino104/skillvault/actions/workflows/image.yml/badge.svg" alt="Stato della build"></a>
 </p>
 
-![Elenco delle skill ed editor con la cronologia delle versioni](docs/img/editor.jpg)
+![Elenco delle skill ed editor con la cronologia delle versioni](internal/web/static/guide/editor.jpg)
+
+La guida completa è dentro l'app: menu utente → **Guida**.
 
 ## Cosa fa
 
@@ -36,7 +38,7 @@
 
 ## Confronto tra versioni
 
-![Differenze riga per riga tra due versioni](docs/img/confronto.jpg)
+![Differenze riga per riga tra due versioni](internal/web/static/guide/confronto.jpg)
 
 ## Installazione su umbrelOS
 
@@ -115,7 +117,7 @@ Skillvault scrive le skill in una cartella condivisa e Hermes le legge da lì (`
    La prima cartella è quella delle skill di Umbrel; fuori da Umbrel non esiste e Hermes la salta. Se il profilo legge altre cartelle, aggiungile all'elenco.
 5. Pubblica. Vale dalla prossima conversazione.
 
-I passaggi completi sono nell'app: menu utente → **Guida a Hermes**. La guida segna da sola i passi già fatti. Come funziona e come si annulla: [docs/hermes-su-umbrel.md](docs/hermes-su-umbrel.md).
+I passaggi completi sono nell'app: menu utente → **Guida** → **Collegare Hermes**. La guida segna da sola i passi già fatti; **Abbinare gli agenti** spiega nomi e doppioni. Come funziona e come si annulla: [docs/hermes-su-umbrel.md](docs/hermes-su-umbrel.md).
 
 Se il profilo ha già una skill con lo stesso nome, Hermes usa la sua e ignora quella pubblicata. Con «Torna alla precedente» rimetti la pubblicazione di prima; ripetuto, torna a quella di adesso.
 

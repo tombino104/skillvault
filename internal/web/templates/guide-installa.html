@@ -1,0 +1,37 @@
+{{template "guidetop" .}}
+  <p class="lead">Per chi deve installare Skillvault da capo o spostarlo.</p>
+
+  <section class="card">
+    <h2>Su umbrelOS</h2>
+    <ol>
+      <li>App Store → <b>Community App Stores</b> → aggiungi:
+        <code class="cmd" data-select title="Clic per selezionare">https://github.com/tombino104/tombino104-store</code></li>
+      <li>Apri lo store e installa <b>Skillvault</b>.</li>
+      <li>Accedi con il nome utente e la password che Umbrel mostra per l'app.</li>
+    </ol>
+    <p>Gli aggiornamenti arrivano dall'App Store. Skill, backup e collegamento a Hermes restano.</p>
+  </section>
+
+  <section class="card">
+    <h2>Con Docker</h2>
+    <p>Dalla cartella del <a href="https://github.com/tombino104/skillvault">progetto</a>:</p>
+    <code class="cmd" data-select title="Clic per selezionare">echo 'SKILLVAULT_PASSWORD=scegli-una-password-lunga' > .env</code>
+    <code class="cmd" data-select title="Clic per selezionare">docker compose up -d --build</code>
+    <p>Poi apri <code>http://indirizzo-del-server:8080</code>. Fuori dalla rete di casa usa HTTPS o una VPN: in HTTP la password viaggia in chiaro.</p>
+  </section>
+
+  <section class="card">
+    <h2>Variabili</h2>
+    <table>
+      <tr><td><code>SKILLVAULT_USER</code></td><td>nome utente iniziale (<code>admin</code>)</td></tr>
+      <tr><td><code>SKILLVAULT_PASSWORD</code></td><td>password iniziale, almeno 8 caratteri</td></tr>
+      <tr><td><code>SKILLVAULT_RESET_ACCOUNT</code></td><td><code>1</code> per rimettere nome e password iniziali</td></tr>
+      <tr><td><code>SKILLVAULT_SECURE_COOKIE</code></td><td><code>1</code> se l'app è solo in HTTPS</td></tr>
+      <tr><td><code>SKILLVAULT_ADDR</code></td><td>indirizzo di ascolto (<code>:8080</code>)</td></tr>
+      <tr><td><code>SKILLVAULT_DATA</code></td><td>cartella dei dati (<code>/data</code>)</td></tr>
+      <tr><td><code>SKILLVAULT_HERMES_DIR</code></td><td>cartella condivisa con Hermes (<code>/hermes</code>)</td></tr>
+      <tr><td><code>SKILLVAULT_HERMES_PATH</code></td><td>la stessa cartella, vista da Hermes (<code>/opt/skillvault</code>)</td></tr>
+      <tr><td><code>TZ</code></td><td>fuso orario delle date</td></tr>
+    </table>
+  </section>
+{{template "guideend"}}

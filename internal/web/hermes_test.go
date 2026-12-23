@@ -89,8 +89,16 @@ func TestHermes(t *testing.T) {
 	if !strings.Contains(b, command) {
 		t.Fatal("istruzioni errate")
 	}
-	if b := get("/guide"); !strings.Contains(b, command) || strings.Count(b, ">fatto<") != 3 {
+	if b := get("/guide/hermes"); !strings.Contains(b, command) || strings.Count(b, ">fatto<") != 3 {
 		t.Fatal("la guida non segue lo stato: ", strings.Count(b, ">fatto<"))
+	}
+	for _, l := range guidePages {
+		if b := get("/guide/" + l.Page); l.Page != "" && (!strings.Contains(b, `aria-current="page">`+l.Title) || !strings.Contains(b, "</html>")) {
+			t.Fatal("pagina della guida incompleta: ", l.Page)
+		}
+	}
+	if b := get("/guide/abbina"); !strings.Contains(b, "collegato a <code>designer</code>") || !strings.Contains(b, "niente da pubblicare") {
+		t.Fatal("la guida non mostra gli abbinamenti")
 	}
 	do(400, g+"/publish", "seen", field("seen", b)) // nessuna scelta
 	do(200, g+"/publish", "seen", field("seen", b), "skill", "grafica")

@@ -1,0 +1,53 @@
+{{template "guidetop" .}}
+  <p class="lead">Una skill per argomento, con un nome breve e una descrizione che dica quando usarla: è da lì che l'agente decide se aprirla.</p>
+
+  <section class="card">
+    <h2>Com'è fatta</h2>
+    <pre><code>---
+name: riassunti
+description: Riassume un testo in cinque punti.
+---
+
+# Riassunti
+
+1. Leggi tutto il testo.
+2. Scrivi al massimo cinque punti.</code></pre>
+    <p>Tra le due righe <code>---</code> c'è l'intestazione. I campi <b>Nome</b> e <b>Descrizione</b> sopra l'editor la scrivono per te.</p>
+  </section>
+
+  <section class="card">
+    <h2>Crearla o importarla</h2>
+    <ul>
+      <li><b>Nuova skill</b>: scegli nome e agente, poi scrivi.</li>
+      <li><b>Importa</b>: un file <code>.md</code>, o uno <code>.zip</code> con <code>SKILL.md</code> e i file di supporto. Puoi anche trascinarlo nella finestra.</li>
+      <li>Se l'agente ha già una skill con quel nome, l'importazione diventa una nuova versione.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Scrivere</h2>
+    <ul>
+      <li><b>Modifica</b>, <b>Affiancata</b> e <b>Anteprima</b> cambiano la vista. L'anteprima mostra titoli, elenchi e tabelle.</li>
+      <li>Accanto a <b>Salva versione</b> scrivi che cosa hai cambiato: lo ritroverai nella cronologia.</li>
+      <li><b>Schermo intero</b> nasconde il resto.</li>
+      <li><b>Aggiungi o togli file</b>, sotto l'editor, serve per i file di supporto.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="regole">
+    <h2>Le regole di Hermes</h2>
+    <p>Se qualcosa non va, la skill mostra <b>Controllo Hermes</b> con l'elenco. Gli avvisi non impediscono di salvare.</p>
+    <table class="gfill">
+      <tr><td>Nome</td><td>al massimo 64 caratteri: minuscole, numeri, punto, trattino e _. Deve essere uguale al <code>name</code> dell'intestazione</td></tr>
+      <tr><td>Descrizione</td><td>obbligatoria, al massimo 1024 caratteri; meglio entro 60, così entra intera nell'indice</td></tr>
+      <tr><td>SKILL.md</td><td>al massimo 100.000 caratteri</td></tr>
+      <tr><td>File di supporto</td><td>solo in <code>references/</code>, <code>templates/</code>, <code>scripts/</code>, <code>assets/</code>, fino a 1 MB l'uno</td></tr>
+    </table>
+    <p>Skillvault accetta al massimo 200 file e 10 MB per skill.</p>
+  </section>
+
+  <section class="card" id="contenitori">
+    <h2>Skill che ne contengono altre</h2>
+    <p>Se hai messo più skill come file di una sola, <a href="/account#fix">Impostazioni → Manutenzione</a> le elenca e può dividerle. Prima fa un backup, e l'originale va nel cestino.</p>
+  </section>
+{{template "guideend"}}

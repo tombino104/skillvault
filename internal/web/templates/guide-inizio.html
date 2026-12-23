@@ -1,0 +1,36 @@
+{{template "guidetop" .}}
+  <p class="lead">Skillvault è il magazzino delle skill dei tuoi agenti: le scrivi qui, ogni modifica resta nella storia, e quando vuoi le pubblichi su Hermes.</p>
+
+  <section class="card">
+    <h2>Le parole da sapere</h2>
+    <dl>
+      <dt>Skill</dt><dd>Un foglio di istruzioni per un agente: che cosa fare e come. Il file principale si chiama <code>SKILL.md</code>.</dd>
+      <dt>Agente</dt><dd>Il proprietario di un gruppo di skill. Ogni agente ha le sue.</dd>
+      <dt>Categoria</dt><dd>Una cartella che raggruppa gli agenti, per esempio «lavoro».</dd>
+      <dt>Versione</dt><dd>Ogni salvataggio ne crea una. Una sola è <b>attiva</b>: è quella che si copia, si esporta e si pubblica.</dd>
+      <dt>Pubblicare</dt><dd>Mandare le versioni attive a Hermes. Finché non lo fai, Hermes continua con quelle di prima.</dd>
+    </dl>
+    <figure><img src="{{asset "guide/editor.jpg"}}" width="1280" height="800" alt="A sinistra categorie e agenti, al centro l'elenco delle skill, a destra la skill aperta con le sue versioni"></figure>
+    <p>Da sinistra: categorie e agenti, elenco delle skill, skill aperta.</p>
+  </section>
+
+  <section class="card">
+    <h2>I primi passi</h2>
+    <ol>
+      <li><b>+ Nuovo agente</b>, in fondo al menu a sinistra.</li>
+      <li>Aprilo e premi <b>Nuova skill</b>, oppure <b>Importa</b> se hai già un file. <a href="/guide/skill">Come si scrive</a>.</li>
+      <li>Modifica il testo e premi <b>Salva versione</b>.</li>
+      <li>Se usi Hermes, <a href="/guide/hermes">collegalo</a>: si fa una volta. Poi basta <b>Pubblica</b>.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Cercare e fare in fretta</h2>
+    <table class="gfill">
+      <tr><td><kbd>Ctrl K</kbd> o <kbd>Cmd K</kbd></td><td>vai a una skill, un agente, un comando o una pagina di questa guida</td></tr>
+      <tr><td><kbd>/</kbd></td><td>cerca nell'elenco, anche dentro i file</td></tr>
+      <tr><td><kbd>Ctrl S</kbd> o <kbd>Cmd S</kbd></td><td>salva una nuova versione</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>esci dallo schermo intero</td></tr>
+    </table>
+  </section>
+{{template "guideend"}}
